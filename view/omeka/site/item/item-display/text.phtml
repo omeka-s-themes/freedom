@@ -1,0 +1,382 @@
+<?php
+// Text item display.
+// Extracted from the known-working show.phtml without refactoring logic.
+// Get the bibo:uri value representation.
+
+    $mets_uri_value = $item->value('bibo:uri');
+
+// The URI itself must be retrieved with uri().
+// Casting the value directly to a string may return its optional label instead.
+
+    $mets_uri = '';
+
+    if ($mets_uri_value)
+        {
+        $mets_uri = trim((string) $mets_uri_value->uri());
+        }
+
+// Redirect to the METS edition when a valid URI exists.
+
+    if ($mets_uri != '' && filter_var($mets_uri, FILTER_VALIDATE_URL))
+        {
+        header('Location: ' . $mets_uri, true, 302);
+        exit;
+        }    
+// this is the Omeka ID for the text or publication    
+    
+    $this_itemid = $item->id();    
+
+// get the text info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $text = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $text_info = json_decode(json_encode($text), true);
+        }
+    catch (\Exception $e)
+        {
+        $text_info = [];
+        } 
+    
+// get metadata values    
+    
+// Get the parent publication before handling the date, because texts often don't have a date, but rather inherit their dates from publications
+
+    $parent_publication = $item->value('rcl:publication');
+    $publication_item = null;
+
+    if ($parent_publication != '')
+        {
+        $publication_item = $parent_publication->valueResource();
+        }
+
+// first, try to get the date directly from the Text.
+
+    $pubdate = trim((string) $item->value('dcterms:date'));
+    
+// then, if the Text has no date, use the date of its parent Publication.
+
+    if ($pubdate == '' && $publication_item)
+        {
+        $pubdate = (string) $publication_item->value('dcterms:date');
+        }
+
+// call out to helpers.php function for basic date formatting
+
+    $display_date = rldp_format_display_date($pubdate);
+    
+// rest of display variables for texts, again using the array method for any fields that might have multiple values    
+    
+    $alttitles = $item->value('dcterms:alternative');    
+    $artists = $item->value('rcl:artist', array('all' => true));
+    $authors = $item->value('rcl:author', array('all' => true));
+    $composers = $item->value('rcl:composer', array('all' => true));
+    $editors = $item->value('rcl:editor', array('all' => true));
+    $photographers = $item->value('rcl:photographer', array('all' => true));
+    $translators = $item->value('rcl:translator', array('all' => true));
+    $published_location = $item->value('dcterms:coverage');   
+    $publisher = $item->value('dcterms:publisher');
+    $pubdate_uncertainty = $item->value('rcl:dateUncertainty');
+    $numvolumes = $item->value('bibo:numVolumes');
+    
+// construct page range    
+    $pages = '';
+    $startpage = $item->value('bibo:pageStart');
+    $endpage = $item->value('bibo:pageEnd');
+    
+    if ($startpage != '')
+        {
+        $pages .= $startpage;
+        
+        if ($endpage != '')
+            {
+            $pages .= "-" . $endpage;
+            }
+        }
+    
+// continue grabbing text-related variables
+    
+    $publication_type = $item->value('rcl:publicationType');
+    $genres = $item->value('rcl:genreCategory', array('all' => true));
+    $characters = $item->value('rcl:character', array('all' => true));
+    $creatures = $item->value('rcl:creature', array('all' => true));
+    $places = $item->value('rcl:place', array('all' => true));
+    $motifs = $item->value('rcl:motif', array('all' => true));
+    $publication_notes = $item->value('bibo:annotates');
+    $taxonomyterms = $item->value('rcl:taxonomyTermId', array('all' => true));
+    $mets_uri = $item->value('bibo:uri');    
+    $text_fulltext = $item->value('dcterms:description');
+    $this_itemtitle = $item->value('dcterms:title');    
+   
+// output the title
+    echo '<div class="blocks">';
+    echo '<h1>';
+    echo $this_itemtitle;
+    echo '</h1>';    
+
+// get the primary image    
+    $primaryimage = $item->primaryMedia();    
+    
+// if there is an image for this person, then display it; otherwise no grid and just show the dates and alternate names in the single, left-aligned column 
+    
+    if ($primaryimage)
+        {
+        echo '<div class="text-header-grid">';
+        echo '<div class="text-image-column">';
+        echo $this->media()->render($primaryimage, ["linkDisplayType" => "thumbnail"]);
+        echo '</div>';
+        echo '<div class="text-metadata-column">';
+        }
+    else
+        {
+        echo '<div class="text-header-no-image">';
+        } 
+    
+    echo '<div class="text-metadata-grid">';
+    echo '<div class="text-bibliographic-metadata">';
+
+// author(s) display
+
+    rldp_display_linked_resource_row($authors,'Author(s):'); 
+
+// editor(s) display 
+
+    rldp_display_linked_resource_row($editors,'Editor(s):'); 
+    
+// translator(s) display
+
+    rldp_display_linked_resource_row($translators,'Translator(s):'); 
+    
+// artist(s) display 
+
+    rldp_display_linked_resource_row($artists,'Artist(s):'); 
+    
+// composer(s) display 
+
+    rldp_display_linked_resource_row($composers,'Composer(s):'); 
+    
+// photographer(s) display 
+
+    rldp_display_linked_resource_row($photographers,'Photographer(s):'); 
+    
+// Parent publication name.
+
+    if ($publication_item)
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Parent publication:</span> ';
+        echo '<a href="' . $publication_item->url() . '">';
+        echo $publication_item->displayTitle() . '</a>';
+
+        if ($pages != '')
+            {
+            echo ' (p. ' . $pages . ')';
+            }
+
+        echo '</div>';
+        }
+    
+// original publication date
+    
+    if ($display_date != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Original publication date:</span> ';
+        echo $display_date;
+        echo '</div>';  
+        }
+    
+// publication notes   
+    
+    if ($publication_notes != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Additional notes:</span> ' . $publication_notes;
+        echo '</div>';
+        }      
+    
+    echo '</div>'; // text-bibliographic-metadata
+
+// this is the right-aligned column for the genre and theme info, to save some vertical space and allow text to show beneath the 'fold'
+    
+    echo '<div class="text-indexing-metadata">';   
+    
+// genre(s)
+    
+    if (!empty($genres))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Genre(s):</span> ';
+       
+        $genrecount = count($genres);
+        
+        $x = 0;
+        
+        foreach ($genres as $genre)
+            {
+            $x++;
+            
+            $genre_item = $genre->valueResource();
+
+            if ($genre_item)
+                {
+                echo '<a href="' . $genre_item->url() . '">';
+                echo $genre_item->displayTitle();
+                echo '</a>';
+                if ($x < $genrecount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';   
+        }  
+    
+// character(s)
+    
+    if (!empty($characters))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Character(s):</span> ';
+       
+        $charactercount = count($characters);
+        
+        $x = 0;
+       
+        foreach ($characters as $character)
+            {
+            $x++;
+            
+            $character_item = $character->valueResource();
+
+            if ($character_item)
+                {
+                echo '<a href="' . $character_item->url() . '">';
+                echo $character_item->displayTitle();
+                echo '</a>';
+                if ($x < $charactercount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>'; 
+        }  
+    
+// creature(s)
+    
+   if (!empty($creatures))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Creature(s):</span> ';
+       
+        $creaturecount = count($creatures);
+       
+        $x = 0;
+       
+        foreach ($creatures as $creature)
+            {
+            $x++;
+            $creature_item = $creature->valueResource();
+
+            if ($creature_item)
+                {
+                echo '<a href="' . $creature_item->url() . '">';
+                echo $creature_item->displayTitle();
+                echo '</a>';
+                if ($x < $creaturecount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';    
+        }   
+    
+// place(s)
+    
+   if (!empty($places))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Place(s):</span> ';
+       
+        $placecount = count($places);
+       
+        $x = 0;
+       
+        foreach ($places as $place)
+            {
+            $x++;
+            
+            $place_item = $place->valueResource();
+
+            if ($place_item)
+                {
+                echo '<a href="' . $place_item->url() . '">';
+                echo $place_item->displayTitle();
+                echo '</a>';
+                if ($x < $placecount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';    
+        }   
+    
+// motif(s)
+    
+   if (!empty($motifs))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Motif(s):</span> ';
+        
+        $motifcount = count($motifs);
+       
+        $x = 0;
+       
+        foreach ($motifs as $motif)
+            {
+            $motif_item = $motif->valueResource();
+
+            if ($motif_item)
+                {
+                $x++;
+                echo '<a href="' . $motif_item->url() . '">';
+                echo $motif_item->displayTitle();
+                echo '</a>';
+                if ($x < $motifcount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';    
+        }       
+    
+    echo '</div>'; // text-indexing-metadata
+    echo '</div>'; // text-metadata-grid
+    
+// now close out the divs    
+
+    if ($primaryimage)
+        {
+        echo '</div>'; // text-metadata-column
+        echo '</div>'; // text-header-grid
+        }
+    else
+        {
+        echo '</div>'; // text-header-no-image
+        }
+    
+// the text itself    
+    
+    if ($text_fulltext != '')
+        {
+        echo '<div class="text-content">';
+        echo $text_fulltext;
+        echo '</div>';
+        }
+
+    echo '</div>'; // blocks

@@ -1,0 +1,104 @@
+<?php
+// this is all the 'out of the box' stuff that a default show.phtml file has.  essentially, it constructs the page, sets some variables, etc.
+
+$translate = $this->plugin('translate');
+$escape = $this->plugin('escapeHtml');
+
+$this->headLink()->appendStylesheet($this->assetUrl('css/resource-page-blocks.css', 'Omeka'));
+$this->htmlElement('body')->appendAttribute('class', 'item resource show');
+
+$filterLocale = (bool) $this->siteSetting('filter_locale_values');
+$lang = $this->lang();
+$valueLang = $filterLocale ? [$lang, ''] : null;
+
+// Regions
+$mainBlockContent = $this->resourcePageBlocks($item);
+$mainHasBlocks = $mainBlockContent->hasBlocks();
+$leftSidebarBlockContent = $this->resourcePageBlocks($item, 'left');
+$leftSidebarHasBlocks = $leftSidebarBlockContent->hasBlocks();
+$rightSidebarBlockContent = $this->resourcePageBlocks($item, 'right');
+$rightSidebarHasBlocks = $rightSidebarBlockContent->hasBlocks();
+?>
+<?php $this->trigger('view.show.before'); ?>
+
+<?php
+// this is the beginning of item display customization
+    
+// 20260811: manual override for testing the Lupack/Gareth pseudonym code
+    
+    if ($item->id() == '295740')
+        {
+        $item = $this->api()->read('items', 256884)->getContent();
+        }
+
+    foreach ($item->itemSets() as $set)
+        {
+    //print $set->id() . "<br />";
+// exclude RLDP item sets, as every item will belong to that umbrella item set 
+// also exclude the RLDP Authors item set    
+    //if ($set->id() != '219290' && $set->id() != '213522' && $set->id() != '213519' && $set->id() != '213526'  && $set->id() != '213523'  && $set->id() != '196200' && $set->id() != '196201' && $set->id() != '196202')
+    
+// in the end, found it simpler to just limit the item set filtering by excluding the later-created sets, sticking with the original sets.
+        
+// note: will refactor this to be a bit more elegant if this method for item display is used        
+        if ($set->id() < '150000')
+            {
+            $this_setid = $set->id();
+            }
+        }
+    
+
+// 20260910: pull in the new helpers.php file, which contains reused chunks of codes as functions
+
+require_once __DIR__ . '/helpers.php';
+
+/////////////// begin: item-display dispatcher
+// Phase 2 refactor: route each item set to its own display file.
+// The display logic itself has not been refactored yet.
+
+// creators
+if ($this_setid == '130293')
+    {
+    include __DIR__ . '/item-display/creator.phtml';
+    }
+
+// publications
+elseif ($this_setid == '131186')
+    {
+    include __DIR__ . '/item-display/publication.phtml';
+    }
+
+// texts
+elseif ($this_setid == '125485')
+    {
+    include __DIR__ . '/item-display/text.phtml';
+    }
+
+// themes (characters, creatures, motifs, places)
+elseif (
+    $this_setid == '131185'
+    || $this_setid == '130155'
+    || $this_setid == '126439'
+    || $this_setid == '125643'
+    )
+    {
+    include __DIR__ . '/item-display/theme.phtml';
+    }
+
+// genres
+elseif ($this_setid == '125486')
+    {
+    include __DIR__ . '/item-display/genre.phtml';
+    }
+
+// note: here is where i have plans to add image display logic
+
+/////////////// end: item-display dispatcher
+
+
+
+// note: there can also be a catch-all chunk of this conditional logic, that displays anything not part of the various item sets in a default manner, or in a custom simple manner
+
+?>
+
+<?php $this->trigger('view.show.after'); ?>

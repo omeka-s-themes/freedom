@@ -1,0 +1,250 @@
+<?php
+// Publication item display.
+// Extracted from the known-working show.phtml without refactoring logic.
+// Get the bibo:uri value representation; will use to take user to that METS URI if not empty
+
+    $mets_uri_value = $item->value('bibo:uri');
+
+// The URI itself must be retrieved with uri().
+// Casting the value directly to a string may return its optional label instead.
+
+    $mets_uri = '';
+
+    if ($mets_uri_value)
+        {
+        $mets_uri = trim((string) $mets_uri_value->uri());
+        }
+
+// Redirect to the METS edition when a valid URI exists.
+
+    if ($mets_uri != '' && filter_var($mets_uri, FILTER_VALIDATE_URL))
+        {
+        header('Location: ' . $mets_uri, true, 302);
+        exit;
+        }
+
+// otherwise, if no METS URI, we will handle display as a normal Omeka item
+// this is the Omeka ID for the publication    
+    
+    $this_itemid = $item->id();    
+
+// get the text info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $pub = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $pub_info = json_decode(json_encode($pub), true);
+        }
+    catch (\Exception $e)
+        {
+        $pub_info = [];
+        } 
+    
+// get metadata values (as array whenever multiple values are possible)
+    
+    $alttitles = $item->value('dcterms:alternative');    
+    $artists = $item->value('rcl:artist', array('all' => true));
+    $authors = $item->value('rcl:author', array('all' => true));
+    $composers = $item->value('rcl:composer', array('all' => true));
+    $editors = $item->value('rcl:editor', array('all' => true));
+    $photographers = $item->value('rcl:photographer', array('all' => true));
+    $translators = $item->value('rcl:translator', array('all' => true));
+    $published_location = $item->value('dcterms:coverage');   
+    $publisher = $item->value('dcterms:publisher');
+    $pubdate_uncertainty = $item->value('rcl:dateUncertainty');
+    $numvolumes = $item->value('bibo:numVolumes');
+    $publication_type = $item->value('rcl:publicationType');
+    $genres = $item->value('rcl:genreCategory', array('all' => true));
+    $publication_notes = $item->value('bibo:annotates');
+    $taxonomyterms = $item->value('rcl:taxonomyTermId', array('all' => true));
+    $this_itemtitle = $item->value('dcterms:title');    
+
+// output the title    
+    echo '<div class="blocks">';
+    echo '<h1>';
+    echo $this_itemtitle;
+
+// get and format the publication date
+
+    $pubdate = (string) $item->value('dcterms:date');
+
+// call out to helpers.php function for basic date formatting
+
+    $display_date = rldp_format_display_date($pubdate);
+    
+    if ($pubdate != '')
+        {
+        echo ' <span class="pub-dates">' . $display_date . '</span>';
+        }
+
+    echo '</h1>';  
+    
+// Get the primary image and begin the flowing publication content.
+
+    $primaryimage = $item->primaryMedia();
+
+    echo '<div class="pub-content">';
+
+    if ($primaryimage)
+        {
+        echo '<div class="pub-primary-image">';
+
+        echo $this->media()->render(
+            $primaryimage,
+            ["linkDisplayType" => "thumbnail"]
+            );
+
+        echo '</div>';
+        }
+
+// author(s) display
+    
+    rldp_display_linked_resource_row($authors,'Author(s):'); 
+    
+// editor(s) display
+    
+    rldp_display_linked_resource_row($editors,'Editor(s):');  
+    
+// translator(s) display
+    
+    rldp_display_linked_resource_row($translators,'Translator(s):');       
+    
+// artist(s) display
+    
+    rldp_display_linked_resource_row($artists,'Artist(s):');   
+    
+// composer(s) display
+    
+    rldp_display_linked_resource_row($composers,'Composer(s):');     
+    
+// photographer(s) display 
+    
+    rldp_display_linked_resource_row($photographers,'Photographer(s):');   
+   
+// publication info - constructed in Chicago style
+// Publisher: Location, Date (e.g., New York: Penguin, 2020),    
+    
+    $pubinfo = '';
+    
+    if ($published_location != '')
+        {
+        $pubinfo = $published_location;
+        }
+    
+    if ($publisher != '')
+        {
+        if ($pubinfo != '')
+            {
+            $pubinfo .= ': ' . $publisher;
+            }
+        else
+            {
+            $pubinfo = $publisher;
+            }
+        }
+    
+    if ($display_date != '')
+        {
+        $pubinfo .= ', ' . $display_date;
+        }
+    
+    $pubinfo = preg_replace('/^\,/', '', $pubinfo);
+    $pubinfo = trim($pubinfo);
+    
+    if ($pubinfo != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Publication information:</span> ' . $pubinfo;
+        echo '</div>'; 
+        }
+    
+// number of volumes
+    
+    if ($numvolumes != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Number of volumes:</span> ' . $numvolumes;
+        echo '</div>';
+        }    
+    
+// publication notes   
+    
+    if ($publication_notes != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Additional notes:</span> ' . $publication_notes;
+        echo '</div>';
+        }  
+    
+// get texts associated with this publication, again via the ever-useful @reverse array
+        
+    $pub_textitems = '';
+    
+     if (isset($pub_info['@reverse']['rcl:publication']))
+        {
+        $pub_textitems = $pub_info['@reverse']['rcl:publication'];
+        }
+    
+    $count_textitems = '0';
+    $count_childtexts = '0';
+
+    $i = 0;
+    $childtext_item_ids = [];
+
+    if (isset($pub_textitems) && is_array($pub_textitems) && count($pub_textitems) > 0)
+        {
+        foreach ($pub_textitems as $pubtext_item)
+            {
+            $childtext_item_ids[$i] = preg_replace('/.*\//', '', (string) $pubtext_item["@id"]);
+            $i++; 
+            }    
+
+        $text_item_set_id = 125485;
+
+        $text_items = [];
+
+        foreach ($childtext_item_ids as $childtext_item_id)
+            {
+            $this_childtextitem = $this->api()->read('items', $childtext_item_id)->getContent();
+
+            foreach ($this_childtextitem->itemSets() as $this_childtextitemset)
+                {
+                if ($this_childtextitemset->id() == $text_item_set_id)
+                    {
+                    $text_items[] = [
+                        'title' => $this_childtextitem->displayTitle(),
+                        'sort_title' => (string) $this_childtextitem->value('rcl:sortTitle'),
+                        'item' => $this_childtextitem,
+                        ];
+                    }
+                }
+            }            
+
+        usort($text_items, function ($a, $b) 
+            {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });
+
+        if (!empty($text_items))
+            {
+            echo '<div class="pub-metadata-row">';
+
+            echo '<span class="pub-metadata-label metadata-section-label">Text(s):</span> ';
+
+            echo '<div class="pub-metadata-value pub-related-list">';
+
+            foreach ($text_items as $text_item)
+                {
+                echo '<a href="' . $text_item['item']->url() . '">'
+                . $text_item['title']
+                . '</a><br />';
+                }
+
+            echo '</div>';
+            echo '</div>';
+            }
+        }
+        
+    echo '</div>'; // pub-content
+    echo '</div>'; // blocks

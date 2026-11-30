@@ -1,0 +1,1086 @@
+<?php
+// Creator item display.
+// Extracted from the known-working show.phtml without refactoring logic.
+    
+// if this Creator is a pseudonym, use the linked main Creator for display
+
+    $pseudonym_of = $item->value('rcl:pseudonymOf');
+
+    if ($pseudonym_of)
+        {
+        $main_creator = $pseudonym_of->valueResource();
+
+        if ($main_creator)
+            {
+            $item = $main_creator;
+            }
+        }
+
+// this is the Omeka ID for the person    
+    
+    $this_itemid = $item->id();  
+    
+// get the person info directly from Omeka, without making an HTTP request back to this same server the way i used to
+
+    try
+        {
+        $person = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $person_info = json_decode(json_encode($person), true);
+        }
+    catch (\Exception $e)
+        {
+        $person_info = [];
+        }    
+    
+// set variables for display, then test for non-empty values of each and only display if there's a value in that metadata field  
+    
+    $nameprefix = $item->value('schema:honorificPrefix');
+    $givenname = $item->value('schema:givenName');
+
+// add a period after the middle initial if it's not there
+    
+    $givenname = preg_replace('/([[:alnum:]]+)(\s+)([[:alnum:]])$/', '$1$2$3.', (string) $givenname);
+    
+    $middlename = $item->value('schema:additionalName');
+    
+    $surname = $item->value('schema:familyName');
+
+    $namesuffix = $item->value('schema:honorificSuffix');
+    
+    $pseudonyms = $item->value('rcl:creatorPseudonym', array('all' => true));
+    
+    $altnames = $item->value('dcterms:alternative', array('all' => true));
+
+    $birthdate_uncertainty = $item->value('rcl:personBirthDateUncertainty');
+    
+    $birthdate = $item->value('schema:birthDate');
+    
+    $deathdate_uncertainty = $item->value('rcl:personDeathDateUncertainty');
+    
+    $deathdate = $item->value('schema:deathDate');
+    
+    $activedate_uncertainty = $item->value('rcl:personActiveDateUncertainty');
+    
+    $activedatestart = $item->value('rcl:personActiveStartDate');    
+    
+    $activedateend = $item->value('rcl:personActiveEndDate'); 
+    
+    $personbio = $item->value('rcl:personBio');
+
+    $personbibl = $item->value('rcl:bibliography');
+    
+    $personessayauthorid = $item->value('rcl:essayAuthor');
+    
+    $personimage = $item->value('rcl:authorImageFile');
+    
+    $personprojects = $item->value('rcl:omekaProject');
+    
+// initialize a few variables that will become display values later    
+    
+    $this_activedates = '';
+    $this_altnames = '';
+    $this_pseudonyms = '';
+    
+// Handle dates
+    
+    $this_fullcreatordate = '';
+    $this_datelabel = 'Date(s)';
+    
+// handle birth/death dates    
+    
+    if ($birthdate_uncertainty != '' && $birthdate != '')
+        {
+        $birthdate = $birthdate_uncertainty . ' ' . $birthdate;
+        }
+
+    if ($deathdate_uncertainty != '' && $deathdate != '')
+        {
+        $deathdate = $deathdate_uncertainty . ' ' . $deathdate;
+        }    
+
+    if ($birthdate != '')
+        {
+        $this_fullcreatordate = $birthdate . ' - ';
+        }
+    
+    if ($deathdate != '')
+        {
+        if ($this_fullcreatordate != '')
+            {
+            $this_fullcreatordate .=  $deathdate;
+            }
+        else
+            {
+            $this_fullcreatordate = 'd. ' . $deathdate;
+            }
+        }
+
+// handle 'active dates' (flourished, etc.)    
+    
+    $this_activedates = '';
+    
+    if ($activedate_uncertainty != '')
+        {
+        $this_activedates .= $activedate_uncertainty;
+        }
+    
+    if ($activedatestart != '')
+        {
+        $this_activedates .= ' ' . $activedatestart . ' - ';
+        }
+    
+    if ($activedateend != '')
+        {
+        if ($this_activedates != '')
+            {
+            $this_activedates .= $activedateend;
+            }
+        else
+            {
+            $this_activedates = 'd. ' . $activedateend;
+            }
+        }
+    
+    $this_activedates = trim($this_activedates);
+  
+// if the birth and death dates were empty but the active dates were not, modify the label to 'Active Dates' and set the full creator date variable to the active dates    
+    
+    if ($this_fullcreatordate == '' && $this_activedates != '')
+        {
+        $this_datelabel = 'Active Date(s)';
+        $this_fullcreatordate = $this_activedates;
+        } 
+    
+// gather the altnames from the array returned by Omeka and put into a semicolon-delimited list    
+    
+    if (count($altnames) > '0')
+        {
+        $g = 0;
+
+        foreach ($altnames as $altname)
+            {
+
+            if ($g < count($altnames))
+                {
+                if ($g == '0')
+                    {
+                    $this_altnames = $altname;
+                    }
+                else
+                    {
+                    $this_altnames .=  "; " . $altname;
+                    }
+                }
+            else
+                {
+                $this_altnames .= $altname;
+                }
+            $g++;
+            }
+        }      
+    
+// gather the pseudonyms from the array returned by Omeka and put into a semicolon-delimited list      
+    
+    if (count($pseudonyms) > '0')
+        {
+        $h = 0;
+
+        foreach ($pseudonyms as $pseudonym)
+            {
+            $this_pseudonym_display = '';
+            
+// 20260731: new code to handle a test for Alan Lupack's pseudonym display
+// it looks like Anna and Lauren want to go with this method of displaying pseudonyms so I'll tighten this up if we go forth with this code for item display  
+            
+// 20261117: updating the previously hardcoded test (Alan Lupack/David Gareth), to dynamically get the linked pseudonym Creator item for display
+
+            $this_pseudonym_resource = $pseudonym->valueResource();
+
+            if ($this_pseudonym_resource)
+                {
+                $this_pseudonym_display = $this_pseudonym_resource->displayTitle();
+                }
+            else
+                {
+                $this_pseudonym_display = $pseudonym;
+                }
+            
+            if ($h < count($pseudonyms))
+                {
+                if ($h == '0')
+                    {
+                    $this_pseudonyms = $this_pseudonym_display;
+                    }
+                else
+                    {
+                    $this_pseudonyms .=  "; " . $this_pseudonym_display;
+                    }
+                }
+            else
+                {
+                $this_pseudonyms .= $this_pseudonym_display;
+                }
+            $h++;
+            }
+        }   
+    
+// default title output, now with dates and name variants and pseudonym info
+    
+    $this_itemtitle = $item->value('dcterms:title');    
+   
+    echo '<div class="blocks">';
+
+    echo '<h1>';
+    echo $this_itemtitle;
+
+    if ($this_fullcreatordate != '')
+        {
+        echo ' <span class="person-dates">' . $this_fullcreatordate . '</span>';
+        }
+
+    echo '</h1>';
+
+    if ($this_altnames != '')
+        {
+        echo '<div class="person-alt-names">';
+        echo '<span class="person-metadata-label">Name Variant(s):</span> ' . $this_altnames;
+        echo '</div>';
+        }
+    
+    if ($this_pseudonyms != '')
+        {
+
+             echo '<div class="person-alt-names">';
+            echo '<span class="person-metadata-label">Pseudonym(s):</span> ' . $this_pseudonyms;
+            echo '</div>';
+        }
+    
+// Get the primary image thumbnail and begin the flowing page content.
+
+    $person_primaryimage = $item->primaryMedia();
+
+    echo '<div class="person-content">';
+
+    if ($person_primaryimage)
+        {
+        echo '<div class="person-primary-image">';
+
+        echo $this->media()->render(
+            $person_primaryimage,
+            ["linkDisplayType" => "thumbnail"]
+        );
+
+        echo '</div>';
+        }
+
+// Biography
+// show more/less can be done with <details> and <summary> if needed; that will allow Control-F searching to succeed, whereas many Javascript/CSS options do not    
+
+    
+// just a little thing to update URLs in the bio so that they'll stay within my little shell interface
+    
+    if ($personbio != '')
+        {
+        $personbio = str_replace(
+        '/s/camelot/',
+        '/s/jss-tests/',
+        (string) $personbio
+        );
+    
+        echo '<div class="person-metadata-row person-biography">';
+
+        echo '<span class="person-metadata-label">Biography:</span> ';
+
+        echo '<div class="person-metadata-value">';
+        echo $personbio;
+        echo '</div>';
+
+// Essay attribution.
+
+        if ($personessayauthorid != '')
+            {
+            $personessayauthoritem = $personessayauthorid->valueResource();
+
+            if ($personessayauthoritem)
+                {
+                echo '<div class="essay-attribution">';
+
+                echo 'Biography/Essay written by: ';
+                echo '<a href="' . $personessayauthoritem->url() . '">';
+                echo $personessayauthoritem->displayTitle();
+                echo '</a>';
+
+                echo '</div>';
+                }
+            }
+
+        echo '</div>';
+        }
+
+// Bibliography.
+
+    if ($personbibl != '')
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label">Bibliography:</span> ';
+
+        echo '<div class="person-metadata-value">';
+        echo $personbibl;
+        echo '</div>';
+
+        echo '</div>';
+        }
+    
+// Look up all Texts and Publications associated with this creator,
+// preserving the role or roles the creator has for each item.
+
+    $text_item_set_id = 125485;
+    $publication_item_set_id = 131186;
+
+// Map each reverse property to the role label that should appear
+// beside the related Text or Publication.
+
+    $creator_roles = [
+        'rcl:author' => 'Author',
+        'rcl:editor' => 'Editor',
+        'rcl:translator' => 'Translator',
+        'rcl:composer' => 'Composer',
+        'rcl:artist' => 'Artist',
+        'rcl:photographer' => 'Photographer',
+    ];
+
+// These arrays are initially keyed by item ID.
+// This prevents the same item from appearing more than once when
+// the creator has multiple roles for it.
+
+    $text_items = [];
+    $publication_items = [];
+
+// Cache complete Omeka item representations so an item connected
+// through multiple roles does not need to be read repeatedly.
+// this uses the @reverse array offered by Omeka    
+
+    $related_item_cache = [];
+
+    foreach ($creator_roles as $reverse_property => $role_label)
+        {
+        if (
+            !isset($person_info['@reverse'][$reverse_property])
+            || !is_array($person_info['@reverse'][$reverse_property])
+            )
+            {
+            continue;
+            }
+      
+        $related_items = $person_info['@reverse'][$reverse_property];
+
+        foreach ($related_items as $related_item)
+            {
+            if (!isset($related_item['@id']))
+                {
+                continue;
+                }
+
+            $related_item_id = preg_replace(
+                '/.*\//',
+                '',
+                (string) $related_item['@id']
+            );
+
+            if ($related_item_id == '')
+                {
+                continue;
+                }
+
+// Read and classify this item only once, even if the creator has more than one role associated with it.
+
+            if (!isset($related_item_cache[$related_item_id]))
+                {
+                $related_item_resource = $this->api()
+                    ->read('items', $related_item_id)
+                    ->getContent();
+
+                $is_text = false;
+                $is_publication = false;
+
+                foreach ($related_item_resource->itemSets() as $related_item_set)
+                    {
+                    if ($related_item_set->id() == $text_item_set_id)
+                        {
+                        $is_text = true;
+                        }
+
+                    if ($related_item_set->id() == $publication_item_set_id)
+                        {
+                        $is_publication = true;
+                        }
+                    }
+
+                $related_item_cache[$related_item_id] = [
+                    'item' => $related_item_resource,
+                    'is_text' => $is_text,
+                    'is_publication' => $is_publication,
+                    ];
+                }
+
+            $related_item_information = $related_item_cache[$related_item_id];
+            $related_item_resource = $related_item_information['item'];
+            $display_title = $related_item_resource->displayTitle();
+
+// Texts currently use rcl:sortTitle as best way to sort a list of texts alphabetically
+
+            if ($related_item_information['is_text'])
+                {
+                if (!isset($text_items[$related_item_id]))
+                    {
+                    $sort_title = trim(
+                        (string) $related_item_resource->value('rcl:sortTitle')
+                    );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+// append this text's information to the array that will be sorted and spit out to the screen later                    
+                    
+                    $text_items[$related_item_id] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $text_items[$related_item_id]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $text_items[$related_item_id]['roles'][] = $role_label;
+                    }
+                }
+
+// Publications currently use rcl:sortingTitle as the main alpha title sort.
+
+            if ($related_item_information['is_publication'])
+                {
+                if (!isset($publication_items[$related_item_id]))
+                    {
+                    $sort_title = trim(
+                        (string) $related_item_resource->value(
+                        'rcl:sortingTitle'
+                        )
+                        );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+// append this publication's information to the array that will be sorted and spit out to the screen later                      
+                    
+                    $publication_items[$related_item_id] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $publication_items[$related_item_id]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $publication_items[$related_item_id]['roles'][] = $role_label;
+                    }
+                }
+            } // end foreach related item
+        } // end foreach
+
+// The item IDs are no longer needed as array keys once deduplication and role collection are complete.
+
+    $text_items = array_values($text_items);
+    $publication_items = array_values($publication_items);
+
+// Sort Texts by their cataloged sort title.
+
+    usort($text_items, function ($a, $b)
+        {
+        $result = strnatcasecmp($a['sort_title'], $b['sort_title']);
+
+// Use the display title as a tiebreaker when two sort titles match.
+
+        if ($result == 0)
+            {
+            return strnatcasecmp($a['title'], $b['title']);
+            }
+
+        return $result;
+        });
+
+// Sort Publications by their cataloged sort title.
+
+    usort($publication_items, function ($a, $b)
+        {
+        $result = strnatcasecmp($a['sort_title'], $b['sort_title']);
+
+// Use the display title as a tiebreaker when two sort titles match.
+            
+        if ($result == 0)
+            {
+            return strnatcasecmp($a['title'], $b['title']);
+            }
+
+        return $result;
+        });
+    
+// 20261117: gather Texts and Publications associated with the linked pseudonym Creator.
+
+    $pseudonym_text_items = [];
+    $pseudonym_publication_items = [];
+    $pseudonym_display_title = '';
+
+// 20261117: making the pseudonym code dynamic; get the linked pseudonym Creator item.
+
+    $pseudonym_creator = null;
+
+// 20261117: The current data model generally expects a Creator to have zero or one pseudonym. This lookup therefore uses the first creatorPseudonym value.
+// If multiple pseudonyms with associated works are needed later, this section should be expanded to keep those works grouped by pseudonym.
+
+    $pseudonym_value = $item->value('rcl:creatorPseudonym');
+
+    if ($pseudonym_value)
+        {
+        $pseudonym_creator = $pseudonym_value->valueResource();
+        }
+
+    if ($pseudonym_creator)
+        {
+        $pseudonym_display_title = $pseudonym_creator->displayTitle();
+
+// Get the pseudonym Creator's reverse relationships.
+
+    $pseudonym_info = json_decode(
+        json_encode($pseudonym_creator),
+        true
+        );
+
+    $pseudonym_related_item_cache = [];
+
+// foreach loops to grab all things wherein the pseudonym has a role in a work        
+        
+    foreach ($creator_roles as $reverse_property => $role_label)
+        {
+        if (
+            !isset($pseudonym_info['@reverse'][$reverse_property])
+            || !is_array($pseudonym_info['@reverse'][$reverse_property])
+            )
+            {
+            continue;
+            }
+
+        $pseudonym_related_items =
+            $pseudonym_info['@reverse'][$reverse_property];
+
+        foreach ($pseudonym_related_items as $pseudonym_related_item)
+            {
+            if (!isset($pseudonym_related_item['@id']))
+                {
+                continue;
+                }
+
+            $pseudonym_related_item_id = preg_replace(
+                '/.*\//',
+                '',
+                (string) $pseudonym_related_item['@id']
+                );
+
+            if ($pseudonym_related_item_id == '')
+                {
+                continue;
+                }
+
+// Read and classify the related item only once.
+
+            if (!isset(
+                $pseudonym_related_item_cache[$pseudonym_related_item_id]
+                ))
+                {
+                $pseudonym_related_item_resource = $this->api()
+                    ->read('items', $pseudonym_related_item_id)
+                    ->getContent();
+
+                $is_text = false;
+                $is_publication = false;
+
+                foreach (
+                    $pseudonym_related_item_resource->itemSets()
+                    as $pseudonym_related_item_set
+                    )
+                    {
+                    if (
+                        $pseudonym_related_item_set->id()
+                        == $text_item_set_id
+                        )
+                        {
+                        $is_text = true;
+                        }
+
+                    if (
+                        $pseudonym_related_item_set->id()
+                        == $publication_item_set_id
+                        )
+                        {
+                        $is_publication = true;
+                        }
+                    }
+
+                $pseudonym_related_item_cache[
+                    $pseudonym_related_item_id
+                    ] = [
+                    'item' => $pseudonym_related_item_resource,
+                    'is_text' => $is_text,
+                    'is_publication' => $is_publication,
+                    ];
+                }
+
+            $pseudonym_related_item_information =
+                $pseudonym_related_item_cache[
+                    $pseudonym_related_item_id
+                    ];
+
+            $pseudonym_related_item_resource =
+                $pseudonym_related_item_information['item'];
+
+            $display_title =
+                $pseudonym_related_item_resource->displayTitle();
+
+// Text.
+
+            if ($pseudonym_related_item_information['is_text'])
+                {
+                if (!isset(
+                    $pseudonym_text_items[$pseudonym_related_item_id]
+                    ))
+                    {
+                    $sort_title = trim(
+                        (string) $pseudonym_related_item_resource
+                            ->value('rcl:sortTitle')
+                        );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+                    $pseudonym_text_items[
+                        $pseudonym_related_item_id
+                        ] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $pseudonym_related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $pseudonym_text_items[
+                            $pseudonym_related_item_id
+                            ]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $pseudonym_text_items[
+                        $pseudonym_related_item_id
+                        ]['roles'][] = $role_label;
+                    }
+                }
+
+// Publication.
+
+            if ($pseudonym_related_item_information['is_publication'])
+                {
+                if (!isset(
+                    $pseudonym_publication_items[
+                        $pseudonym_related_item_id
+                        ]
+                    ))
+                    {
+                    $sort_title = trim(
+                        (string) $pseudonym_related_item_resource
+                            ->value('rcl:sortingTitle')
+                        );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+                    $pseudonym_publication_items[
+                        $pseudonym_related_item_id
+                        ] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $pseudonym_related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $pseudonym_publication_items[
+                            $pseudonym_related_item_id
+                            ]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $pseudonym_publication_items[
+                        $pseudonym_related_item_id
+                        ]['roles'][] = $role_label;
+                    }
+                }
+            }
+        }
+
+// Remove the ID keys before sorting.
+
+    $pseudonym_text_items =
+        array_values($pseudonym_text_items);
+
+    $pseudonym_publication_items =
+        array_values($pseudonym_publication_items);
+
+// Sort pseudonymous Texts.
+
+    usort($pseudonym_text_items, function ($a, $b)
+        {
+        $result = strnatcasecmp(
+            $a['sort_title'],
+            $b['sort_title']
+            );
+
+        if ($result == 0)
+            {
+            return strnatcasecmp(
+                $a['title'],
+                $b['title']
+                );
+            }
+
+        return $result;
+        });
+
+// Sort pseudonymous Publications.
+
+    usort($pseudonym_publication_items, function ($a, $b)
+        {
+        $result = strnatcasecmp(
+            $a['sort_title'],
+            $b['sort_title']
+            );
+
+        if ($result == 0)
+            {
+            return strnatcasecmp(
+                $a['title'],
+                $b['title']
+                );
+            }
+
+        return $result;
+        });
+    }    
+    
+// Output the combined Text list (account for either main author name texts OR pseudonymous texts).
+
+    if (!empty($text_items) || !empty($pseudonym_text_items))
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label metadata-section-label">Text(s):</span> ';
+
+        echo '<div class="person-metadata-value person-related-list">';
+
+        foreach ($text_items as $text_item)
+            {
+            echo '<a href="' . $text_item['item']->url() . '">';
+            echo $text_item['title'];
+            echo '</a>';
+
+            if (!empty($text_item['roles']))
+                {
+                echo ' (' . implode('; ', $text_item['roles']) . ')';
+                }
+
+            echo '<br />';
+            }
+
+// 20261117: Output texts associated with the pseudonym.
+
+        if (!empty($pseudonym_text_items))
+            {
+            echo '<span class="person-metadata-label metadata-section-label">';
+            echo 'As ' . $pseudonym_display_title . ':';
+            echo '</span>';
+
+            foreach ($pseudonym_text_items as $pseudonym_text_item)
+                {
+                echo '<a href="' . $pseudonym_text_item['item']->url() . '">';
+                echo $pseudonym_text_item['title'];
+                echo '</a>';
+
+                if (!empty($pseudonym_text_item['roles']))
+                    {
+                    echo ' (' . implode(
+                        '; ',
+                        $pseudonym_text_item['roles']
+                        ) . ')';
+                    }
+
+                echo '<br />';
+                }
+            }        
+        
+
+        echo '</div>';
+        echo '</div>';
+        }
+
+// 20261117: Output the combined Publication list, now updated to look for pseudonymous publications as well.
+
+    if (!empty($publication_items) || !empty($pseudonym_publication_items))
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label metadata-section-label">';
+        echo 'Publication(s):';
+        echo '</span> ';
+
+        echo '<div class="person-metadata-value person-related-list">';
+
+        foreach ($publication_items as $publication_item)
+            {
+            echo '<a href="' . $publication_item['item']->url() . '">';
+            echo $publication_item['title'];
+            echo '</a>';
+
+            if (!empty($publication_item['roles']))
+                {
+                echo ' (' . implode('; ', $publication_item['roles']) . ')';
+                }
+
+            echo '<br />';
+            }
+
+// 20261117: Output publications associated with the pseudonym.
+
+        if (!empty($pseudonym_publication_items))
+            {
+            echo '<span class="person-metadata-label metadata-section-label">';
+            echo 'As ' . $pseudonym_display_title . ':';
+            echo '</span>';
+
+            foreach ($pseudonym_publication_items as $pseudonym_publication_item)
+                {
+                echo '<a href="' . $pseudonym_publication_item['item']->url() . '">';
+                echo $pseudonym_publication_item['title'];
+                echo '</a>';
+
+                if (!empty($pseudonym_publication_item['roles']))
+                    {
+                    echo ' (' . implode(
+                        '; ',
+                        $pseudonym_publication_item['roles']
+                        ) . ')';
+                    }
+
+                echo '<br />';
+                }
+            }        
+        
+
+        echo '</div>';
+        echo '</div>';
+        }
+    
+// Look up Creator and Theme essays written by this person.
+
+    $essay_reverse_properties = [
+        'rcl:essayAuthor',
+        'rcl:creator',
+    ];
+
+// Item sets that may contain background essays, along with the type label to display for each item - this section is essentially for finding themes and creators who have essays written by the 'Creator' being displayed
+
+    $essay_item_set_types = [
+        130293 => 'Creator',
+        131185 => 'Character',
+        130155 => 'Creature',
+        126439 => 'Motif',
+        125643 => 'Place',
+        ];
+
+// Key this array by item ID to prevent duplicate entries.
+
+    $essay_items = [];
+
+// Cache complete item representations in case the same item is returned through more than one reverse property.
+// this is very similar to the @reverse usage for texts and publications    
+
+    $essay_item_cache = [];
+
+    foreach ($essay_reverse_properties as $reverse_property)
+        {
+        if (
+            !isset($person_info['@reverse'][$reverse_property])
+            || !is_array($person_info['@reverse'][$reverse_property])
+            )
+            {
+            continue;
+            }
+
+        foreach ($person_info['@reverse'][$reverse_property] as $essay_item_reference)
+            {
+            if (!isset($essay_item_reference['@id']))
+                {
+                continue;
+                }
+
+            $essay_item_id = preg_replace(
+                '/.*\//',
+                '',
+                (string) $essay_item_reference['@id']
+                );
+
+            if ($essay_item_id == '')
+                {
+                continue;
+                }
+
+// Load the complete Omeka item only once.
+
+            if (!isset($essay_item_cache[$essay_item_id]))
+                {
+                $essay_item_cache[$essay_item_id] = $this->api()
+                    ->read('items', $essay_item_id)
+                    ->getContent();
+                }
+
+            $essay_item = $essay_item_cache[$essay_item_id];
+
+// Confirm that the related item belongs to one of the Creator or Theme item sets.
+
+// Determine whether this is a Creator, Character, Creature, Motif, or Place.
+
+            $essay_item_type = '';
+
+            foreach ($essay_item->itemSets() as $essay_item_set)
+                {
+                $essay_item_set_id = $essay_item_set->id();
+
+                if (isset($essay_item_set_types[$essay_item_set_id]))
+                    {
+                    $essay_item_type = $essay_item_set_types[$essay_item_set_id];
+                    break;
+                    }
+                }
+
+// Skip anything outside the intended item sets.
+
+            if ($essay_item_type == '')
+                {
+                continue;
+                }
+
+            $display_title = $essay_item->displayTitle();
+
+// Use an available sorting-title property when present.
+// Otherwise, fall back to the display title (there are a number of items outside of texts and publications that can lack a sorting title).
+
+            $sort_title = trim(
+                (string) $essay_item->value('rcl:sortingTitle')
+                );
+
+            if ($sort_title == '')
+                {
+                $sort_title = trim(
+                    (string) $essay_item->value('rcl:sortTitle')
+                    );
+                }
+
+            if ($sort_title == '')
+                {
+                $sort_title = $display_title;
+                }
+
+            $essay_items[$essay_item_id] = [
+                'title' => $display_title,
+                'sort_title' => $sort_title,
+                'type' => $essay_item_type,
+                'item' => $essay_item,
+                ];
+            }
+        } // end foreach that grabs creators and themes related to this creator 
+    
+// Remove the item-ID keys before sorting.
+
+    $essay_items = array_values($essay_items);
+
+// Sort all essays together alphabetically.
+
+    usort($essay_items, function ($a, $b)
+        {
+        $result = strnatcasecmp($a['sort_title'], $b['sort_title']);
+
+        if ($result == 0)
+            {
+            return strnatcasecmp($a['title'], $b['title']);
+            }
+
+        return $result;
+        });
+
+// Output the unified essay list.
+
+    if (!empty($essay_items))
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label metadata-section-label">';
+        echo 'Essay(s) Authored:';
+        echo '</span>';
+
+        echo '<div class="person-metadata-value person-related-list">';
+
+        foreach ($essay_items as $essay_item)
+            {
+            echo '<a href="' . $essay_item['item']->url() . '">';
+            echo $essay_item['title'];
+            echo '</a>';
+
+            echo ' (' . $essay_item['type'] . ')';
+
+            echo '<br />';
+            }
+
+        echo '</div>';
+        echo '</div>';
+        }
+    
+    echo '</div>'; // person-content
+    echo '</div>'; // blocks

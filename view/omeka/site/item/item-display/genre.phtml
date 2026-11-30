@@ -1,0 +1,298 @@
+<?php
+// this is the Omeka ID for the genre   
+    
+    $this_itemid = $item->id();    
+
+// get the genre info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $theme = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $theme_info = json_decode(json_encode($theme), true);
+        }
+    catch (\Exception $e)
+        {
+        $theme_info = [];
+        }        
+    
+// Default title output.
+
+    $this_itemtitle = $item->value('dcterms:title');
+
+    echo '<div class="blocks">';
+
+    echo '<h1>';
+    echo $this_itemtitle;
+    echo '</h1>';    
+    
+// Look up texts related to this genre
+    
+    $theme_items = '';
+    $theme_texts = '';
+    $theme_pubs = '';
+    
+    echo '<div class="theme-content">';    
+    
+// text, theme, and publication info lookup via the @reverse array
+    
+    if (isset($theme_info['@reverse']['rcl:genreCategory']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:genreCategory'];
+        }
+       
+    $count_themeitems = '0';
+    $count_themetexts = '0';
+    $count_themepubs = '0';
+
+    $i = 0;
+    $theme_item_ids = [];
+
+    if (isset($theme_items) && is_array($theme_items) && count($theme_items) > 0)
+        {
+        foreach ($theme_items as $theme_item)
+            {
+            $theme_item_ids[$i] = preg_replace('/.*\//', '', (string) $theme_item["@id"]);
+            $i++; 
+            }    
+
+        $text_item_set_id = 125485;
+        $publication_item_set_id = 131186;
+
+        $text_items = [];
+        $publication_items = [];
+
+// Texts currently use rcl:sortTitle;
+// Publications currently use rcl:sortingTitle.        
+        
+        foreach ($theme_item_ids as $theme_item_id)
+            {
+            $this_themeitem = $this->api()->read('items', $theme_item_id)->getContent();
+
+            foreach ($this_themeitem ->itemSets() as $this_themeitemset)
+                {
+                if ($this_themeitemset->id() == $text_item_set_id)
+                    {
+// Get the Text author or authors.
+
+                    $this_textauthors = [];
+
+                    $this_textauthorvalues = $this_themeitem->value(
+                        'rcl:author',
+                        array('all' => true)
+                        );
+
+                    if (!empty($this_textauthorvalues))
+                        {
+                        foreach ($this_textauthorvalues as $this_textauthorvalue)
+                            {
+                            $this_textauthoritem = $this_textauthorvalue->valueResource();
+
+                            if ($this_textauthoritem)
+                                {
+                                $this_textauthors[] = $this_textauthoritem->displayTitle();
+                                }
+                            }
+                        }
+
+// First look for a date directly on the Text.
+
+                    $this_textdate = trim(
+                        (string) $this_themeitem->value('dcterms:date')
+                        );
+
+// If the Text has no date, use the date of its parent Publication.
+
+                    if ($this_textdate == '')
+                        {
+                        $this_parentpublicationvalue = $this_themeitem->value(
+                            'rcl:publication'
+                            );
+
+                        if ($this_parentpublicationvalue)
+                            {
+                            $this_parentpublicationitem =
+                            $this_parentpublicationvalue->valueResource();
+
+                            if ($this_parentpublicationitem)
+                                {
+                                $this_textdate = trim(
+                                    (string) $this_parentpublicationitem->value(
+                                    'dcterms:date'
+                                    )
+                                    );
+                                }
+                            }
+                        }
+
+// Create a human-readable display date using PHP date masks
+
+// Call out to helpers.php function for basic date formatting.
+
+    $this_textdisplaydate = rldp_format_display_date($this_textdate);
+
+// Add the complete Text information to the array.
+
+                    $text_items[] = [
+                        'title' => $this_themeitem->displayTitle(),
+                        'sort_title' => (string) $this_themeitem->value(
+                            'rcl:sortTitle'
+                            ),
+                        'authors' => $this_textauthors,
+                        'date' => $this_textdisplaydate,
+                        'item' => $this_themeitem,
+                        ];
+                    }
+
+                if ($this_themeitemset->id() == $publication_item_set_id)
+                    {
+// Get the Publication author or authors.
+
+                    $this_publicationauthors = [];
+
+                    $this_publicationauthorvalues = $this_themeitem->value(
+                        'rcl:author',
+                        array('all' => true)
+                        );
+
+                    if (!empty($this_publicationauthorvalues))
+                        {
+                        foreach ($this_publicationauthorvalues as $this_publicationauthorvalue)
+                            {
+                            $this_publicationauthoritem =
+                            $this_publicationauthorvalue->valueResource();
+
+                            if ($this_publicationauthoritem)
+                                {
+                                $this_publicationauthors[] =
+                                $this_publicationauthoritem->displayTitle();
+                                }
+                            }
+                        }
+
+// Get the Publication date.
+
+                    $this_publicationdate = trim(
+                        (string) $this_themeitem->value('dcterms:date')
+                        );
+
+// Create a human-readable display date, again via PHP date masks
+
+// Call out to hhekpers.php function for basic date formatting.
+
+    $this_publicationdisplaydate = rldp_format_display_date($this_publicationdate);
+
+// Add the complete Publication information to the array.
+
+                    $publication_items[] = [
+                        'title' => $this_themeitem->displayTitle(),
+                        'sort_title' => (string) $this_themeitem->value(
+                            'rcl:sortingTitle'
+                            ),
+                        'authors' => $this_publicationauthors,
+                        'date' => $this_publicationdisplaydate,
+                        'item' => $this_themeitem,
+                        ];
+                    }
+                }
+            }   // end loop to get texts and publications related to this genre         
+
+    // now sort the texts and publications    
+        
+        usort($text_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });
+
+        usort($publication_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });        
+      
+        if (!empty($text_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Texts:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            foreach ($text_items as $text_item)
+                {
+                echo '<a href="' . $text_item['item']->url() . '">';
+                echo $text_item['title'];
+                echo '</a>';
+
+// Build the parenthetical author/date details.
+
+                $this_textdetails = [];
+
+                if (!empty($text_item['authors']))
+                    {
+                    $this_textdetails[] = implode(
+                        '; ',
+                        $text_item['authors']
+                        );
+                    }
+
+// Use the defensive test so a missing or empty date does not generate a warning.
+
+                if (!empty($text_item['date']))
+                    {
+                    $this_textdetails[] = $text_item['date'];
+                    }
+
+// display text details                
+                if (!empty($this_textdetails))
+                    {
+                    echo ' (' . implode('; ', $this_textdetails) . ')';
+                    }
+
+                echo '<br />';
+                }
+            echo '</div>';
+            echo '</div>';
+            }  // end handling of related text display
+    
+        if (!empty($publication_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Publications:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            foreach ($publication_items as $publication_item)
+                {
+                        echo '<a href="' . $publication_item['item']->url() . '">';
+                echo $publication_item['title'];
+                echo '</a>';
+
+// Build the parenthetical author/date details.
+
+                $this_publicationdetails = [];
+
+                if (!empty($publication_item['authors']))
+                    {
+                    $this_publicationdetails[] = implode(
+                        '; ',
+                        $publication_item['authors']
+                        );
+                    }
+
+// Defensive test for a missing or empty date.
+
+                if (!empty($publication_item['date']))
+                    {
+                    $this_publicationdetails[] = $publication_item['date'];
+                    }
+
+                if (!empty($this_publicationdetails))
+                    {
+                    echo ' (' . implode('; ', $this_publicationdetails) . ')';
+                    }
+
+                echo '<br />';
+                }
+            echo '</div>';
+            echo '</div>';
+            } // end display of publication info
+    
+        echo '</div>'; // theme-content
+        echo '</div>'; // blocks
+        }
+?>

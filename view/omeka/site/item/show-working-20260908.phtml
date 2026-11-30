@@ -1,0 +1,2767 @@
+<?php
+// this is all the 'out of the box' stuff that a default show.phtml file has.  essentially, it constructs the page, sets some variables, etc.
+
+$translate = $this->plugin('translate');
+$escape = $this->plugin('escapeHtml');
+
+$this->headLink()->appendStylesheet($this->assetUrl('css/resource-page-blocks.css', 'Omeka'));
+$this->htmlElement('body')->appendAttribute('class', 'item resource show');
+
+$filterLocale = (bool) $this->siteSetting('filter_locale_values');
+$lang = $this->lang();
+$valueLang = $filterLocale ? [$lang, ''] : null;
+
+// Regions
+$mainBlockContent = $this->resourcePageBlocks($item);
+$mainHasBlocks = $mainBlockContent->hasBlocks();
+$leftSidebarBlockContent = $this->resourcePageBlocks($item, 'left');
+$leftSidebarHasBlocks = $leftSidebarBlockContent->hasBlocks();
+$rightSidebarBlockContent = $this->resourcePageBlocks($item, 'right');
+$rightSidebarHasBlocks = $rightSidebarBlockContent->hasBlocks();
+?>
+<?php $this->trigger('view.show.before'); ?>
+
+<?php
+// this is the beginning of item display customization
+    
+// 20260811: manual override for testing the Lupack/Gareth pseudonym code
+    
+    if ($item->id() == '295740')
+        {
+        $item = $this->api()->read('items', 256884)->getContent();
+        }
+
+    foreach ($item->itemSets() as $set)
+        {
+    //print $set->id() . "<br />";
+// exclude RLDP item sets, as every item will belong to that umbrella item set 
+// also exclude the RLDP Authors item set    
+    //if ($set->id() != '219290' && $set->id() != '213522' && $set->id() != '213519' && $set->id() != '213526'  && $set->id() != '213523'  && $set->id() != '196200' && $set->id() != '196201' && $set->id() != '196202')
+    
+// in the end, found it simpler to just limit the item set filtering by excluding the later-created sets, sticking with the original sets.
+        
+// note: will refactor this to be a bit more elegant if this method for item display is used        
+        if ($set->id() < '150000')
+            {
+            $this_setid = $set->id();
+            }
+        }
+    
+/////////////// begin: handle creators
+// creators item set id: 130293
+
+if ($this_setid == '130293') 
+    {
+    
+// this is the Omeka ID for the person    
+    
+    $this_itemid = $item->id();  
+    
+// get the person info directly from Omeka, without making an HTTP request back to this same server the way i used to
+
+    try
+        {
+        $person = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $person_info = json_decode(json_encode($person), true);
+        }
+    catch (\Exception $e)
+        {
+        $person_info = [];
+        }    
+    
+// set variables for display, then test for non-empty values of each and only display if there's a value in that metadata field  
+    
+    $nameprefix = $item->value('schema:honorificPrefix');
+    $givenname = $item->value('schema:givenName');
+
+// add a period after the middle initial if it's not there
+    
+    $givenname = preg_replace('/([[:alnum:]]+)(\s+)([[:alnum:]])$/', '$1$2$3.', (string) $givenname);
+    
+    $middlename = $item->value('schema:additionalName');
+    
+    $surname = $item->value('schema:familyName');
+
+    $namesuffix = $item->value('schema:honorificSuffix');
+    
+    $pseudonyms = $item->value('rcl:creatorPseudonym', array('all' => true));
+    
+    $altnames = $item->value('dcterms:alternative', array('all' => true));
+
+    $birthdate_uncertainty = $item->value('rcl:personBirthDateUncertainty');
+    
+    $birthdate = $item->value('schema:birthDate');
+    
+    $deathdate_uncertainty = $item->value('rcl:personDeathDateUncertainty');
+    
+    $deathdate = $item->value('schema:deathDate');
+    
+    $activedate_uncertainty = $item->value('rcl:personActiveDateUncertainty');
+    
+    $activedatestart = $item->value('rcl:personActiveStartDate');    
+    
+    $activedateend = $item->value('rcl:personActiveEndDate'); 
+    
+    $personbio = $item->value('rcl:personBio');
+
+    $personbibl = $item->value('rcl:bibliography');
+    
+    $personessayauthorid = $item->value('rcl:essayAuthor');
+    
+    $personimage = $item->value('rcl:authorImageFile');
+    
+    $personprojects = $item->value('rcl:omekaProject');
+    
+// initialize a few variables that will become display values later    
+    
+    $this_activedates = '';
+    $this_altnames = '';
+    $this_pseudonyms = '';
+    
+// Handle dates
+    
+    $this_fullcreatordate = '';
+    $this_datelabel = 'Date(s)';
+    
+// handle birth/death dates    
+    
+    if ($birthdate_uncertainty != '' && $birthdate != '')
+        {
+        $birthdate = $birthdate_uncertainty . ' ' . $birthdate;
+        }
+
+    if ($deathdate_uncertainty != '' && $deathdate != '')
+        {
+        $deathdate = $deathdate_uncertainty . ' ' . $deathdate;
+        }    
+
+    if ($birthdate != '')
+        {
+        $this_fullcreatordate = $birthdate . ' - ';
+        }
+    
+    if ($deathdate != '')
+        {
+        if ($this_fullcreatordate != '')
+            {
+            $this_fullcreatordate .=  $deathdate;
+            }
+        else
+            {
+            $this_fullcreatordate = 'd. ' . $deathdate;
+            }
+        }
+
+// handle 'active dates' (flourished, etc.)    
+    
+    $this_activedates = '';
+    
+    if ($activedate_uncertainty != '')
+        {
+        $this_activedates .= $activedate_uncertainty;
+        }
+    
+    if ($activedatestart != '')
+        {
+        $this_activedates .= ' ' . $activedatestart . ' - ';
+        }
+    
+    if ($activedateend != '')
+        {
+        if ($this_activedates != '')
+            {
+            $this_activedates .= $activedateend;
+            }
+        else
+            {
+            $this_activedates = 'd. ' . $activedateend;
+            }
+        }
+    
+    $this_activedates = trim($this_activedates);
+  
+// if the birth and death dates were empty but the active dates were not, modify the label to 'Active Dates' and set the full creator date variable to the active dates    
+    
+    if ($this_fullcreatordate == '' && $this_activedates != '')
+        {
+        $this_datelabel = 'Active Date(s)';
+        $this_fullcreatordate = $this_activedates;
+        } 
+    
+// gather the altnames from the array returned by Omeka and put into a semicolon-delimited list    
+    
+    if (count($altnames) > '0')
+        {
+        $g = 0;
+
+        foreach ($altnames as $altname)
+            {
+
+            if ($g < count($altnames))
+                {
+                if ($g == '0')
+                    {
+                    $this_altnames = $altname;
+                    }
+                else
+                    {
+                    $this_altnames .=  "; " . $altname;
+                    }
+                }
+            else
+                {
+                $this_altnames .= $altname;
+                }
+            $g++;
+            }
+        }      
+    
+// gather the pseudonyms from the array returned by Omeka and put into a semicolon-delimited list      
+    
+    if (count($pseudonyms) > '0')
+        {
+        $h = 0;
+
+        foreach ($pseudonyms as $pseudonym)
+            {
+            $this_pseudonym_display = '';
+            
+// 20260731: new code to handle a test for Alan Lupack's pseudonym display
+// it looks like Anna and Lauren want to go with this method of displaying pseudonyms so I'll tighten this up if we go forth with this code for item display            
+            
+        if ($this_itemid == '256884')
+            {
+            $this_pseudonym_resource = $pseudonym->valueResource();
+            $this_pseudonym_display = $this_pseudonym_resource->displayTitle();
+            }
+        else
+            {            
+            $this_pseudonym_display = $pseudonym;
+            }
+            
+            if ($h < count($pseudonyms))
+                {
+                if ($h == '0')
+                    {
+                    $this_pseudonyms = $this_pseudonym_display;
+                    }
+                else
+                    {
+                    $this_pseudonyms .=  "; " . $this_pseudonym_display;
+                    }
+                }
+            else
+                {
+                $this_pseudonyms .= $this_pseudonym_display;
+                }
+            $h++;
+            }
+        }   
+    
+// default title output, now with dates and name variants and pseudonym info
+    
+    $this_itemtitle = $item->value('dcterms:title');    
+   
+    echo '<div class="blocks">';
+
+    echo '<h1>';
+    echo $this_itemtitle;
+
+    if ($this_fullcreatordate != '')
+        {
+        echo ' <span class="person-dates">' . $this_fullcreatordate . '</span>';
+        }
+
+    echo '</h1>';
+
+    if ($this_altnames != '')
+        {
+        echo '<div class="person-alt-names">';
+        echo '<span class="person-metadata-label">Name Variant(s):</span> ' . $this_altnames;
+        echo '</div>';
+        }
+    
+    if ($this_pseudonyms != '')
+        {
+
+             echo '<div class="person-alt-names">';
+            echo '<span class="person-metadata-label">Pseudonym(s):</span> ' . $this_pseudonyms;
+            echo '</div>';
+        }
+    
+// Get the primary image thumbnail and begin the flowing page content.
+
+    $person_primaryimage = $item->primaryMedia();
+
+    echo '<div class="person-content">';
+
+    if ($person_primaryimage)
+        {
+        echo '<div class="person-primary-image">';
+
+        echo $this->media()->render(
+            $person_primaryimage,
+            ["linkDisplayType" => "thumbnail"]
+        );
+
+        echo '</div>';
+        }
+
+// Biography
+// show more/less can be done with <details> and <summary> if needed; that will allow Control-F searching to succeed, whereas many Javascript/CSS options do not    
+
+    
+// just a little thing to update URLs in the bio so that they'll stay within my little shell interface
+    
+    if ($personbio != '')
+        {
+        $personbio = str_replace(
+        '/s/camelot/',
+        '/s/jss-tests/',
+        (string) $personbio
+        );
+    
+        echo '<div class="person-metadata-row person-biography">';
+
+        echo '<span class="person-metadata-label">Biography:</span> ';
+
+        echo '<div class="person-metadata-value">';
+        echo $personbio;
+        echo '</div>';
+
+// Essay attribution.
+
+        if ($personessayauthorid != '')
+            {
+            $personessayauthoritem = $personessayauthorid->valueResource();
+
+            if ($personessayauthoritem)
+                {
+                echo '<div class="essay-attribution">';
+
+                echo 'Biography/Essay written by: ';
+                echo '<a href="' . $personessayauthoritem->url() . '">';
+                echo $personessayauthoritem->displayTitle();
+                echo '</a>';
+
+                echo '</div>';
+                }
+            }
+
+        echo '</div>';
+        }
+
+// Bibliography.
+
+    if ($personbibl != '')
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label">Bibliography:</span> ';
+
+        echo '<div class="person-metadata-value">';
+        echo $personbibl;
+        echo '</div>';
+
+        echo '</div>';
+        }
+    
+// Look up all Texts and Publications associated with this creator,
+// preserving the role or roles the creator has for each item.
+
+    $text_item_set_id = 125485;
+    $publication_item_set_id = 131186;
+
+// Map each reverse property to the role label that should appear
+// beside the related Text or Publication.
+
+    $creator_roles = [
+        'rcl:author' => 'Author',
+        'rcl:editor' => 'Editor',
+        'rcl:translator' => 'Translator',
+        'rcl:composer' => 'Composer',
+        'rcl:artist' => 'Artist',
+        'rcl:photographer' => 'Photographer',
+    ];
+
+// These arrays are initially keyed by item ID.
+// This prevents the same item from appearing more than once when
+// the creator has multiple roles for it.
+
+    $text_items = [];
+    $publication_items = [];
+
+// Cache complete Omeka item representations so an item connected
+// through multiple roles does not need to be read repeatedly.
+// this uses the @reverse array offered by Omeka    
+
+    $related_item_cache = [];
+
+    foreach ($creator_roles as $reverse_property => $role_label)
+        {
+        if (
+            !isset($person_info['@reverse'][$reverse_property])
+            || !is_array($person_info['@reverse'][$reverse_property])
+            )
+            {
+            continue;
+            }
+      
+        $related_items = $person_info['@reverse'][$reverse_property];
+
+        foreach ($related_items as $related_item)
+            {
+            if (!isset($related_item['@id']))
+                {
+                continue;
+                }
+
+            $related_item_id = preg_replace(
+                '/.*\//',
+                '',
+                (string) $related_item['@id']
+            );
+
+            if ($related_item_id == '')
+                {
+                continue;
+                }
+
+// Read and classify this item only once, even if the creator has more than one role associated with it.
+
+            if (!isset($related_item_cache[$related_item_id]))
+                {
+                $related_item_resource = $this->api()
+                    ->read('items', $related_item_id)
+                    ->getContent();
+
+                $is_text = false;
+                $is_publication = false;
+
+                foreach ($related_item_resource->itemSets() as $related_item_set)
+                    {
+                    if ($related_item_set->id() == $text_item_set_id)
+                        {
+                        $is_text = true;
+                        }
+
+                    if ($related_item_set->id() == $publication_item_set_id)
+                        {
+                        $is_publication = true;
+                        }
+                    }
+
+                $related_item_cache[$related_item_id] = [
+                    'item' => $related_item_resource,
+                    'is_text' => $is_text,
+                    'is_publication' => $is_publication,
+                    ];
+                }
+
+            $related_item_information = $related_item_cache[$related_item_id];
+            $related_item_resource = $related_item_information['item'];
+            $display_title = $related_item_resource->displayTitle();
+
+// Texts currently use rcl:sortTitle as best way to sort a list of texts alphabetically
+
+            if ($related_item_information['is_text'])
+                {
+                if (!isset($text_items[$related_item_id]))
+                    {
+                    $sort_title = trim(
+                        (string) $related_item_resource->value('rcl:sortTitle')
+                    );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+// append this text's information to the array that will be sorted and spit out to the screen later                    
+                    
+                    $text_items[$related_item_id] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $text_items[$related_item_id]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $text_items[$related_item_id]['roles'][] = $role_label;
+                    }
+                }
+
+// Publications currently use rcl:sortingTitle as the main alpha title sort.
+
+            if ($related_item_information['is_publication'])
+                {
+                if (!isset($publication_items[$related_item_id]))
+                    {
+                    $sort_title = trim(
+                        (string) $related_item_resource->value(
+                        'rcl:sortingTitle'
+                        )
+                        );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+// append this publication's information to the array that will be sorted and spit out to the screen later                      
+                    
+                    $publication_items[$related_item_id] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $publication_items[$related_item_id]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $publication_items[$related_item_id]['roles'][] = $role_label;
+                    }
+                }
+            } // end foreach related item
+        } // end foreach
+
+// The item IDs are no longer needed as array keys once deduplication and role collection are complete.
+
+    $text_items = array_values($text_items);
+    $publication_items = array_values($publication_items);
+
+// Sort Texts by their cataloged sort title.
+
+    usort($text_items, function ($a, $b)
+        {
+        $result = strnatcasecmp($a['sort_title'], $b['sort_title']);
+
+// Use the display title as a tiebreaker when two sort titles match.
+
+        if ($result == 0)
+            {
+            return strnatcasecmp($a['title'], $b['title']);
+            }
+
+        return $result;
+        });
+
+// Sort Publications by their cataloged sort title.
+
+    usort($publication_items, function ($a, $b)
+        {
+        $result = strnatcasecmp($a['sort_title'], $b['sort_title']);
+
+// Use the display title as a tiebreaker when two sort titles match.
+            
+        if ($result == 0)
+            {
+            return strnatcasecmp($a['title'], $b['title']);
+            }
+
+        return $result;
+        });
+    
+// 20260811: temporary pseudonym-work test for Alan Lupack / Gareth Lupack.  Need to formalize this if we go forth with this display method, as it is currently just set up for the example that Anna and Lauren wanted to see
+
+    $pseudonym_text_items = [];
+    $pseudonym_publication_items = [];
+    $pseudonym_display_title = '';
+
+// again, temporary item hardcode; will need to modify this if we go forth with this item display method (will only work after the metadata is updated per recent plan with Anna and Lauren)
+    
+    if ($this_itemid == 256884)
+        {
+// Load the pseudonym Creator item.
+
+    $pseudonym_creator = $this->api()
+        ->read('items', 295740)
+        ->getContent();
+
+    $pseudonym_display_title = $pseudonym_creator->displayTitle();
+
+// Get the pseudonym Creator's reverse relationships.
+
+    $pseudonym_info = json_decode(
+        json_encode($pseudonym_creator),
+        true
+        );
+
+    $pseudonym_related_item_cache = [];
+
+// foreach loops to grab all things wherein the pseudonym has a role in a work        
+        
+    foreach ($creator_roles as $reverse_property => $role_label)
+        {
+        if (
+            !isset($pseudonym_info['@reverse'][$reverse_property])
+            || !is_array($pseudonym_info['@reverse'][$reverse_property])
+            )
+            {
+            continue;
+            }
+
+        $pseudonym_related_items =
+            $pseudonym_info['@reverse'][$reverse_property];
+
+        foreach ($pseudonym_related_items as $pseudonym_related_item)
+            {
+            if (!isset($pseudonym_related_item['@id']))
+                {
+                continue;
+                }
+
+            $pseudonym_related_item_id = preg_replace(
+                '/.*\//',
+                '',
+                (string) $pseudonym_related_item['@id']
+                );
+
+            if ($pseudonym_related_item_id == '')
+                {
+                continue;
+                }
+
+// Read and classify the related item only once.
+
+            if (!isset(
+                $pseudonym_related_item_cache[$pseudonym_related_item_id]
+                ))
+                {
+                $pseudonym_related_item_resource = $this->api()
+                    ->read('items', $pseudonym_related_item_id)
+                    ->getContent();
+
+                $is_text = false;
+                $is_publication = false;
+
+                foreach (
+                    $pseudonym_related_item_resource->itemSets()
+                    as $pseudonym_related_item_set
+                    )
+                    {
+                    if (
+                        $pseudonym_related_item_set->id()
+                        == $text_item_set_id
+                        )
+                        {
+                        $is_text = true;
+                        }
+
+                    if (
+                        $pseudonym_related_item_set->id()
+                        == $publication_item_set_id
+                        )
+                        {
+                        $is_publication = true;
+                        }
+                    }
+
+                $pseudonym_related_item_cache[
+                    $pseudonym_related_item_id
+                    ] = [
+                    'item' => $pseudonym_related_item_resource,
+                    'is_text' => $is_text,
+                    'is_publication' => $is_publication,
+                    ];
+                }
+
+            $pseudonym_related_item_information =
+                $pseudonym_related_item_cache[
+                    $pseudonym_related_item_id
+                    ];
+
+            $pseudonym_related_item_resource =
+                $pseudonym_related_item_information['item'];
+
+            $display_title =
+                $pseudonym_related_item_resource->displayTitle();
+
+// Text.
+
+            if ($pseudonym_related_item_information['is_text'])
+                {
+                if (!isset(
+                    $pseudonym_text_items[$pseudonym_related_item_id]
+                    ))
+                    {
+                    $sort_title = trim(
+                        (string) $pseudonym_related_item_resource
+                            ->value('rcl:sortTitle')
+                        );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+                    $pseudonym_text_items[
+                        $pseudonym_related_item_id
+                        ] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $pseudonym_related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $pseudonym_text_items[
+                            $pseudonym_related_item_id
+                            ]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $pseudonym_text_items[
+                        $pseudonym_related_item_id
+                        ]['roles'][] = $role_label;
+                    }
+                }
+
+// Publication.
+
+            if ($pseudonym_related_item_information['is_publication'])
+                {
+                if (!isset(
+                    $pseudonym_publication_items[
+                        $pseudonym_related_item_id
+                        ]
+                    ))
+                    {
+                    $sort_title = trim(
+                        (string) $pseudonym_related_item_resource
+                            ->value('rcl:sortingTitle')
+                        );
+
+                    if ($sort_title == '')
+                        {
+                        $sort_title = $display_title;
+                        }
+
+                    $pseudonym_publication_items[
+                        $pseudonym_related_item_id
+                        ] = [
+                        'title' => $display_title,
+                        'sort_title' => $sort_title,
+                        'item' => $pseudonym_related_item_resource,
+                        'roles' => [],
+                        ];
+                    }
+
+                if (
+                    !in_array(
+                        $role_label,
+                        $pseudonym_publication_items[
+                            $pseudonym_related_item_id
+                            ]['roles'],
+                        true
+                        )
+                    )
+                    {
+                    $pseudonym_publication_items[
+                        $pseudonym_related_item_id
+                        ]['roles'][] = $role_label;
+                    }
+                }
+            }
+        }
+
+// Remove the ID keys before sorting.
+
+    $pseudonym_text_items =
+        array_values($pseudonym_text_items);
+
+    $pseudonym_publication_items =
+        array_values($pseudonym_publication_items);
+
+// Sort pseudonymous Texts.
+
+    usort($pseudonym_text_items, function ($a, $b)
+        {
+        $result = strnatcasecmp(
+            $a['sort_title'],
+            $b['sort_title']
+            );
+
+        if ($result == 0)
+            {
+            return strnatcasecmp(
+                $a['title'],
+                $b['title']
+                );
+            }
+
+        return $result;
+        });
+
+// Sort pseudonymous Publications.
+
+    usort($pseudonym_publication_items, function ($a, $b)
+        {
+        $result = strnatcasecmp(
+            $a['sort_title'],
+            $b['sort_title']
+            );
+
+        if ($result == 0)
+            {
+            return strnatcasecmp(
+                $a['title'],
+                $b['title']
+                );
+            }
+
+        return $result;
+        });
+    }    
+    
+// Output the combined Text list.
+
+    if (!empty($text_items))
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label metadata-section-label">Text(s):</span> ';
+
+        echo '<div class="person-metadata-value person-related-list">';
+
+        foreach ($text_items as $text_item)
+            {
+            echo '<a href="' . $text_item['item']->url() . '">';
+            echo $text_item['title'];
+            echo '</a>';
+
+            if (!empty($text_item['roles']))
+                {
+                echo ' (' . implode('; ', $text_item['roles']) . ')';
+                }
+
+            echo '<br />';
+            }
+
+        echo '</div>';
+        echo '</div>';
+        }
+
+// Output the combined Publication list.
+
+    if (!empty($publication_items))
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label metadata-section-label">';
+        echo 'Publication(s):';
+        echo '</span> ';
+
+        echo '<div class="person-metadata-value person-related-list">';
+
+        foreach ($publication_items as $publication_item)
+            {
+            echo '<a href="' . $publication_item['item']->url() . '">';
+            echo $publication_item['title'];
+            echo '</a>';
+
+            if (!empty($publication_item['roles']))
+                {
+                echo ' (' . implode('; ', $publication_item['roles']) . ')';
+                }
+
+            echo '<br />';
+            }
+// output the pseudonymous texts list
+// note: need to pull this out of the parent IF above if we go forward with handling pseudonymous texts etc. this way        
+
+    if (!empty($pseudonym_text_items))
+        {
+        echo '<span class="person-metadata-label metadata-section-label">';
+        echo 'As ' . $pseudonym_display_title . ':';
+        echo '</span>';
+
+        foreach ($pseudonym_text_items as $pseudonym_text_item)
+            {
+            echo '<a href="' . $pseudonym_text_item['item']->url() . '">';
+            echo $pseudonym_text_item['title'];
+            echo '</a>';
+
+            if (!empty($pseudonym_text_item['roles']))
+                {
+                echo ' (' . implode(
+                    '; ',
+                    $pseudonym_text_item['roles']
+                    ) . ')';
+                }
+
+            echo '<br />';
+            }
+        }        
+        echo '</div>';
+        echo '</div>';
+        }
+    
+// Look up Creator and Theme essays written by this person.
+
+    $essay_reverse_properties = [
+        'rcl:essayAuthor',
+        'rcl:creator',
+    ];
+
+// Item sets that may contain background essays, along with the type label to display for each item - this section is essentially for finding themes and creators who have essays written by the 'Creator' being displayed
+
+    $essay_item_set_types = [
+        130293 => 'Creator',
+        131185 => 'Character',
+        130155 => 'Creature',
+        126439 => 'Motif',
+        125643 => 'Place',
+        ];
+
+// Key this array by item ID to prevent duplicate entries.
+
+    $essay_items = [];
+
+// Cache complete item representations in case the same item is returned through more than one reverse property.
+// this is very similar to the @reverse usage for texts and publications    
+
+    $essay_item_cache = [];
+
+    foreach ($essay_reverse_properties as $reverse_property)
+        {
+        if (
+            !isset($person_info['@reverse'][$reverse_property])
+            || !is_array($person_info['@reverse'][$reverse_property])
+            )
+            {
+            continue;
+            }
+
+        foreach ($person_info['@reverse'][$reverse_property] as $essay_item_reference)
+            {
+            if (!isset($essay_item_reference['@id']))
+                {
+                continue;
+                }
+
+            $essay_item_id = preg_replace(
+                '/.*\//',
+                '',
+                (string) $essay_item_reference['@id']
+                );
+
+            if ($essay_item_id == '')
+                {
+                continue;
+                }
+
+// Load the complete Omeka item only once.
+
+            if (!isset($essay_item_cache[$essay_item_id]))
+                {
+                $essay_item_cache[$essay_item_id] = $this->api()
+                    ->read('items', $essay_item_id)
+                    ->getContent();
+                }
+
+            $essay_item = $essay_item_cache[$essay_item_id];
+
+// Confirm that the related item belongs to one of the Creator or Theme item sets.
+
+// Determine whether this is a Creator, Character, Creature, Motif, or Place.
+
+            $essay_item_type = '';
+
+            foreach ($essay_item->itemSets() as $essay_item_set)
+                {
+                $essay_item_set_id = $essay_item_set->id();
+
+                if (isset($essay_item_set_types[$essay_item_set_id]))
+                    {
+                    $essay_item_type = $essay_item_set_types[$essay_item_set_id];
+                    break;
+                    }
+                }
+
+// Skip anything outside the intended item sets.
+
+            if ($essay_item_type == '')
+                {
+                continue;
+                }
+
+            $display_title = $essay_item->displayTitle();
+
+// Use an available sorting-title property when present.
+// Otherwise, fall back to the display title (there are a number of items outside of texts and publications that can lack a sorting title).
+
+            $sort_title = trim(
+                (string) $essay_item->value('rcl:sortingTitle')
+                );
+
+            if ($sort_title == '')
+                {
+                $sort_title = trim(
+                    (string) $essay_item->value('rcl:sortTitle')
+                    );
+                }
+
+            if ($sort_title == '')
+                {
+                $sort_title = $display_title;
+                }
+
+            $essay_items[$essay_item_id] = [
+                'title' => $display_title,
+                'sort_title' => $sort_title,
+                'type' => $essay_item_type,
+                'item' => $essay_item,
+                ];
+            }
+        } // end foreach that grabs creators and themes related to this creator 
+    
+// Remove the item-ID keys before sorting.
+
+    $essay_items = array_values($essay_items);
+
+// Sort all essays together alphabetically.
+
+    usort($essay_items, function ($a, $b)
+        {
+        $result = strnatcasecmp($a['sort_title'], $b['sort_title']);
+
+        if ($result == 0)
+            {
+            return strnatcasecmp($a['title'], $b['title']);
+            }
+
+        return $result;
+        });
+
+// Output the unified essay list.
+
+    if (!empty($essay_items))
+        {
+        echo '<div class="person-metadata-row">';
+
+        echo '<span class="person-metadata-label metadata-section-label">';
+        echo 'Essay(s) Authored:';
+        echo '</span>';
+
+        echo '<div class="person-metadata-value person-related-list">';
+
+        foreach ($essay_items as $essay_item)
+            {
+            echo '<a href="' . $essay_item['item']->url() . '">';
+            echo $essay_item['title'];
+            echo '</a>';
+
+            echo ' (' . $essay_item['type'] . ')';
+
+            echo '<br />';
+            }
+
+        echo '</div>';
+        echo '</div>';
+        }
+    
+    echo '</div>'; // person-content
+    echo '</div>'; // blocks
+    }
+
+/////////////////////// end: creator display
+
+
+
+
+
+
+
+/////////////////////// begin: handle publications
+// item set id for publications = 131186
+
+elseif ($this_setid == '131186')
+    {
+// Get the bibo:uri value representation; will use to take user to that METS URI if not empty
+
+    $mets_uri_value = $item->value('bibo:uri');
+
+// The URI itself must be retrieved with uri().
+// Casting the value directly to a string may return its optional label instead.
+
+    $mets_uri = '';
+
+    if ($mets_uri_value)
+        {
+        $mets_uri = trim((string) $mets_uri_value->uri());
+        }
+
+// Redirect to the METS edition when a valid URI exists.
+
+    if ($mets_uri != '' && filter_var($mets_uri, FILTER_VALIDATE_URL))
+        {
+        header('Location: ' . $mets_uri, true, 302);
+        exit;
+        }
+
+// otherwise, if no METS URI, we will handle display as a normal Omeka item
+// this is the Omeka ID for the publication    
+    
+    $this_itemid = $item->id();    
+
+// get the text info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $pub = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $pub_info = json_decode(json_encode($pub), true);
+        }
+    catch (\Exception $e)
+        {
+        $pub_info = [];
+        } 
+    
+// get metadata values (as array whenever multiple values are possible)
+    
+    $alttitles = $item->value('dcterms:alternative');    
+    $artists = $item->value('rcl:artist', array('all' => true));
+    $authors = $item->value('rcl:author', array('all' => true));
+    $composers = $item->value('rcl:composer', array('all' => true));
+    $editors = $item->value('rcl:editor', array('all' => true));
+    $photographers = $item->value('rcl:photographer', array('all' => true));
+    $translators = $item->value('rcl:translator', array('all' => true));
+    $published_location = $item->value('dcterms:coverage');   
+    $publisher = $item->value('dcterms:publisher');
+    $pubdate_uncertainty = $item->value('rcl:dateUncertainty');
+    $numvolumes = $item->value('bibo:numVolumes');
+    $publication_type = $item->value('rcl:publicationType');
+    $genres = $item->value('rcl:genreCategory', array('all' => true));
+    $publication_notes = $item->value('bibo:annotates');
+    $taxonomyterms = $item->value('rcl:taxonomyTermId', array('all' => true));
+    $this_itemtitle = $item->value('dcterms:title');    
+
+// output the title    
+    echo '<div class="blocks">';
+    echo '<h1>';
+    echo $this_itemtitle;
+
+// create display date from the ISO8601 date    
+    $display_date = '';
+    $pubdate = (string) $item->value('dcterms:date');   
+        
+    if (strlen($pubdate) == 7)
+        {
+        $display_date = date_create($pubdate);
+        $display_date = date_format($display_date, "F, Y");
+        }
+    elseif (strlen($pubdate) == 10)
+        {
+        $display_date = date_create($pubdate);
+        $display_date = date_format($display_date, "F j, Y");
+        }
+// otherwise, if date is anything else, just leave as is    
+    else
+        {
+        $display_date = $pubdate;
+        }    
+    
+    if ($pubdate != '')
+        {
+        echo ' <span class="pub-dates">' . $display_date . '</span>';
+        }
+
+    echo '</h1>';  
+    
+// Get the primary image and begin the flowing publication content.
+
+    $primaryimage = $item->primaryMedia();
+
+    echo '<div class="pub-content">';
+
+    if ($primaryimage)
+        {
+        echo '<div class="pub-primary-image">';
+
+        echo $this->media()->render(
+            $primaryimage,
+            ["linkDisplayType" => "thumbnail"]
+            );
+
+        echo '</div>';
+        }
+
+// author(s) display if not empty
+    
+    if (!empty($authors))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Author(s):</span> ';
+
+        foreach ($authors as $author)
+            {
+            $author_item = $author->valueResource();
+
+            if ($author_item)
+                {
+                echo '<a href="' . $author_item->url() . '">';
+                echo $author_item->displayTitle();
+                echo '</a> ';
+                }
+            }
+
+        echo '</div>';
+        }    
+    
+// editor(s) display if not empty
+    
+   if (!empty($editors))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Editor(s):</span> ';
+       
+        foreach ($editors as $editor)
+            {
+            $editor_item = $editor->valueResource();
+
+            if ($editor_item)
+                {
+                echo '<a href="' . $editor_item->url() . '">';
+                echo $editor_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }       
+    
+// translator(s) display if not empty
+    
+   if (!empty($translators))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Translator(s):</span> ';
+       
+        foreach ($translators as $translator)
+            {
+            $translator_item = $translator->valueResource();
+
+            if ($translator_item)
+                {
+                echo '<a href="' . $translator_item->url() . '">';
+                echo $translator_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }       
+    
+// artist(s) display if not empty
+    
+   if (!empty($artists))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Artist(s):</span> ';
+       
+        foreach ($artists as $artist)
+            {
+            $artist_item = $artist->valueResource();
+
+            if ($artist_item)
+                {
+                echo '<a href="' . $artist_item->url() . '">';
+                echo $artist_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }   
+    
+// composer(s) display if not empty
+    
+   if (!empty($composers))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Composer(s):</span> ';
+       
+        foreach ($composers as $composer)
+            {
+            $composer_item = $composer->valueResource();
+
+            if ($composer_item)
+                {
+                echo '<a href="' . $composer_item->url() . '">';
+                echo $composer_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }     
+    
+// photographer(s) display if not empty
+    
+   if (!empty($photographers))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Photographer(s):</span> ';
+       
+        foreach ($photographers as $photographer)
+            {
+            $photographer_item = $photographer->valueResource();
+
+            if ($photographer_item)
+                {
+                echo '<a href="' . $photographer_item->url() . '">';
+                echo $photographer_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }    
+   
+// publication info - constructed in Chicago style
+// Publisher: Location, Date (e.g., New York: Penguin, 2020),    
+    
+    $pubinfo = '';
+    
+    if ($published_location != '')
+        {
+        $pubinfo = $published_location;
+        }
+    
+    if ($publisher != '')
+        {
+        if ($pubinfo != '')
+            {
+            $pubinfo .= ': ' . $publisher;
+            }
+        else
+            {
+            $pubinfo = $publisher;
+            }
+        }
+    
+    if ($display_date != '')
+        {
+        $pubinfo .= ', ' . $display_date;
+        }
+    
+    $pubinfo = preg_replace('/^\,/', '', $pubinfo);
+    $pubinfo = trim($pubinfo);
+    
+    if ($pubinfo != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Publication information:</span> ' . $pubinfo;
+        echo '</div>'; 
+        }
+    
+// number of volumes
+    
+    if ($numvolumes != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Number of volumes:</span> ' . $numvolumes;
+        echo '</div>';
+        }    
+    
+// publication notes   
+    
+    if ($publication_notes != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Additional notes:</span> ' . $publication_notes;
+        echo '</div>';
+        }  
+    
+// get texts associated with this publication, again via the ever-useful @reverse array
+        
+    $pub_textitems = '';
+    
+     if (isset($pub_info['@reverse']['rcl:publication']))
+        {
+        $pub_textitems = $pub_info['@reverse']['rcl:publication'];
+        }
+    
+    $count_textitems = '0';
+    $count_childtexts = '0';
+
+    $i = 0;
+    $childtext_item_ids = [];
+
+    if (isset($pub_textitems) && is_array($pub_textitems) && count($pub_textitems) > 0)
+        {
+        foreach ($pub_textitems as $pubtext_item)
+            {
+            $childtext_item_ids[$i] = preg_replace('/.*\//', '', (string) $pubtext_item["@id"]);
+            $i++; 
+            }    
+
+        $text_item_set_id = 125485;
+
+        $text_items = [];
+
+        foreach ($childtext_item_ids as $childtext_item_id)
+            {
+            $this_childtextitem = $this->api()->read('items', $childtext_item_id)->getContent();
+
+            foreach ($this_childtextitem->itemSets() as $this_childtextitemset)
+                {
+                if ($this_childtextitemset->id() == $text_item_set_id)
+                    {
+                    $text_items[] = [
+                        'title' => $this_childtextitem->displayTitle(),
+                        'sort_title' => (string) $this_childtextitem->value('rcl:sortTitle'),
+                        'item' => $this_childtextitem,
+                        ];
+                    }
+                }
+            }            
+
+        usort($text_items, function ($a, $b) 
+            {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });
+
+        if (!empty($text_items))
+            {
+            echo '<div class="pub-metadata-row">';
+
+            echo '<span class="pub-metadata-label metadata-section-label">Text(s):</span> ';
+
+            echo '<div class="pub-metadata-value pub-related-list">';
+
+            foreach ($text_items as $text_item)
+                {
+                echo '<a href="' . $text_item['item']->url() . '">'
+                . $text_item['title']
+                . '</a><br />';
+                }
+
+            echo '</div>';
+            echo '</div>';
+            }
+        }
+        
+    echo '</div>'; // pub-content
+    echo '</div>'; // blocks
+    }
+
+/////////////////// end - publication display
+
+/////////////////// begin - text display
+
+elseif ($this_setid == '125485')
+    {
+// Get the bibo:uri value representation.
+
+    $mets_uri_value = $item->value('bibo:uri');
+
+// The URI itself must be retrieved with uri().
+// Casting the value directly to a string may return its optional label instead.
+
+    $mets_uri = '';
+
+    if ($mets_uri_value)
+        {
+        $mets_uri = trim((string) $mets_uri_value->uri());
+        }
+
+// Redirect to the METS edition when a valid URI exists.
+
+    if ($mets_uri != '' && filter_var($mets_uri, FILTER_VALIDATE_URL))
+        {
+        header('Location: ' . $mets_uri, true, 302);
+        exit;
+        }    
+// this is the Omeka ID for the text or publication    
+    
+    $this_itemid = $item->id();    
+
+// get the text info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $text = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $text_info = json_decode(json_encode($text), true);
+        }
+    catch (\Exception $e)
+        {
+        $text_info = [];
+        } 
+    
+// get metadata values    
+    
+// Get the parent publication before handling the date, because texts often don't have a date, but rather inherit their dates from publications
+
+    $parent_publication = $item->value('rcl:publication');
+    $publication_item = null;
+
+    if ($parent_publication != '')
+        {
+        $publication_item = $parent_publication->valueResource();
+        }
+
+// first, try to get the date directly from the Text.
+
+    $pubdate = trim((string) $item->value('dcterms:date'));
+    
+// then, if the Text has no date, use the date of its parent Publication.
+
+    if ($pubdate == '' && $publication_item)
+        {
+        $pubdate = (string) $publication_item->value('dcterms:date');
+        }
+
+// create display date from the ISO8601 date using PHP date formatting masks   
+    
+    $display_date = '';
+           
+    if (strlen($pubdate) == 7)
+        {
+        $display_date = date_create($pubdate);
+        $display_date = date_format($display_date, "F, Y");
+        }
+    elseif (strlen($pubdate) == 10)
+        {
+        $display_date = date_create($pubdate);
+        $display_date = date_format($display_date, "F j, Y");
+        }
+    
+// otherwise, if date is anything else, just leave as is    
+    else
+        {
+        $display_date = $pubdate;
+        }
+    
+// rest of display variables for texts, again using the array method for any fields that might have multiple values    
+    
+    $alttitles = $item->value('dcterms:alternative');    
+    $artists = $item->value('rcl:artist', array('all' => true));
+    $authors = $item->value('rcl:author', array('all' => true));
+    $composers = $item->value('rcl:composer', array('all' => true));
+    $editors = $item->value('rcl:editor', array('all' => true));
+    $photographers = $item->value('rcl:photographer', array('all' => true));
+    $translators = $item->value('rcl:translator', array('all' => true));
+    $published_location = $item->value('dcterms:coverage');   
+    $publisher = $item->value('dcterms:publisher');
+    $pubdate_uncertainty = $item->value('rcl:dateUncertainty');
+    $numvolumes = $item->value('bibo:numVolumes');
+    
+// construct page range    
+    $pages = '';
+    $startpage = $item->value('bibo:pageStart');
+    $endpage = $item->value('bibo:pageEnd');
+    
+    if ($startpage != '')
+        {
+        $pages .= $startpage;
+        
+        if ($endpage != '')
+            {
+            $pages .= "-" . $endpage;
+            }
+        }
+    
+// continue grabbing text-related variables
+    
+    $publication_type = $item->value('rcl:publicationType');
+    $genres = $item->value('rcl:genreCategory', array('all' => true));
+    $characters = $item->value('rcl:character', array('all' => true));
+    $creatures = $item->value('rcl:creature', array('all' => true));
+    $places = $item->value('rcl:place', array('all' => true));
+    $motifs = $item->value('rcl:motif', array('all' => true));
+    $publication_notes = $item->value('bibo:annotates');
+    $taxonomyterms = $item->value('rcl:taxonomyTermId', array('all' => true));
+    $mets_uri = $item->value('bibo:uri');    
+    $text_fulltext = $item->value('dcterms:description');
+    $this_itemtitle = $item->value('dcterms:title');    
+   
+// output the title
+    echo '<div class="blocks">';
+    echo '<h1>';
+    echo $this_itemtitle;
+    echo '</h1>';    
+
+// get the primary image    
+    $primaryimage = $item->primaryMedia();    
+    
+// if there is an image for this person, then display it; otherwise no grid and just show the dates and alternate names in the single, left-aligned column 
+    
+    if ($primaryimage)
+        {
+        echo '<div class="text-header-grid">';
+        echo '<div class="text-image-column">';
+        echo $this->media()->render($primaryimage, ["linkDisplayType" => "thumbnail"]);
+        echo '</div>';
+        echo '<div class="text-metadata-column">';
+        }
+    else
+        {
+        echo '<div class="text-header-no-image">';
+        } 
+    
+    echo '<div class="text-metadata-grid">';
+    echo '<div class="text-bibliographic-metadata">';
+
+// author(s) display if not empty
+    
+    if (!empty($authors))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Author(s):</span> ';
+
+        foreach ($authors as $author)
+            {
+            $author_item = $author->valueResource();
+
+            if ($author_item)
+                {
+                echo '<a href="' . $author_item->url() . '">';
+                echo $author_item->displayTitle();
+                echo '</a> ';
+                }
+            }
+
+        echo '</div>';
+        }
+
+// editor(s) display if not empty
+    
+   if (!empty($editors))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Editor(s):</span> ';
+       
+        foreach ($editors as $editor)
+            {
+            $editor_item = $editor->valueResource();
+
+            if ($editor_item)
+                {
+                echo '<a href="' . $editor_item->url() . '">';
+                echo $editor_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }       
+    
+// translator(s) display if not empty
+    
+   if (!empty($translators))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Translator(s):</span> ';
+       
+        foreach ($translators as $translator)
+            {
+            $translator_item = $translator->valueResource();
+
+            if ($translator_item)
+                {
+                echo '<a href="' . $translator_item->url() . '">';
+                echo $translator_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }       
+    
+// artist(s) display if not empty
+    
+   if (!empty($artists))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Artist(s):</span> ';
+       
+        foreach ($artists as $artist)
+            {
+            $artist_item = $artist->valueResource();
+
+            if ($artist_item)
+                {
+                echo '<a href="' . $artist_item->url() . '">';
+                echo $artist_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }   
+    
+// composer(s) display if not empty
+    
+   if (!empty($composers))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Composer(s):</span> ';
+       
+        foreach ($composers as $composer)
+            {
+            $composer_item = $composer->valueResource();
+
+            if ($composer_item)
+                {
+                echo '<a href="' . $composer_item->url() . '">';
+                echo $composer_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }     
+    
+// photographer(s) display if not empty
+    
+   if (!empty($photographers))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Photographer(s):</span> ';
+       
+        foreach ($photographers as $photographer)
+            {
+            $photographer_item = $photographer->valueResource();
+
+            if ($photographer_item)
+                {
+                echo '<a href="' . $photographer_item->url() . '">';
+                echo $photographer_item->displayTitle();
+                echo '</a>';
+                }
+            }
+               
+        echo '</div>'; 
+        }       
+    
+// Parent publication name.
+
+    if ($publication_item)
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Parent publication:</span> ';
+        echo '<a href="' . $publication_item->url() . '">';
+        echo $publication_item->displayTitle() . '</a>';
+
+        if ($pages != '')
+            {
+            echo ' (p. ' . $pages . ')';
+            }
+
+        echo '</div>';
+        }
+    
+// original publication date
+    
+    if ($display_date != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Original publication date:</span> ';
+        echo $display_date;
+        echo '</div>';  
+        }
+    
+// publication notes   
+    
+    if ($publication_notes != '')
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Additional notes:</span> ' . $publication_notes;
+        echo '</div>';
+        }      
+    
+    echo '</div>'; // text-bibliographic-metadata
+
+// this is the right-aligned column for the genre and theme info, to save some vertical space and allow text to show beneath the 'fold'
+    
+    echo '<div class="text-indexing-metadata">';   
+    
+// genre(s)
+    
+    if (!empty($genres))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Genre(s):</span> ';
+       
+        $genrecount = count($genres);
+        
+        $x = 0;
+        
+        foreach ($genres as $genre)
+            {
+            $x++;
+            
+            $genre_item = $genre->valueResource();
+
+            if ($genre_item)
+                {
+                echo '<a href="' . $genre_item->url() . '">';
+                echo $genre_item->displayTitle();
+                echo '</a>';
+                if ($x < $genrecount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';   
+        }  
+    
+// character(s)
+    
+    if (!empty($characters))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Character(s):</span> ';
+       
+        $charactercount = count($characters);
+        
+        $x = 0;
+       
+        foreach ($characters as $character)
+            {
+            $x++;
+            
+            $character_item = $character->valueResource();
+
+            if ($character_item)
+                {
+                echo '<a href="' . $character_item->url() . '">';
+                echo $character_item->displayTitle();
+                echo '</a>';
+                if ($x < $charactercount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>'; 
+        }  
+    
+// creature(s)
+    
+   if (!empty($creatures))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Creature(s):</span> ';
+       
+        $creaturecount = count($creatures);
+       
+        $x = 0;
+       
+        foreach ($creatures as $creature)
+            {
+            $x++;
+            $creature_item = $creature->valueResource();
+
+            if ($creature_item)
+                {
+                echo '<a href="' . $creature_item->url() . '">';
+                echo $creature_item->displayTitle();
+                echo '</a>';
+                if ($x < $creaturecount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';    
+        }   
+    
+// place(s)
+    
+   if (!empty($places))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Place(s):</span> ';
+       
+        $placecount = count($places);
+       
+        $x = 0;
+       
+        foreach ($places as $place)
+            {
+            $x++;
+            
+            $place_item = $place->valueResource();
+
+            if ($place_item)
+                {
+                echo '<a href="' . $place_item->url() . '">';
+                echo $place_item->displayTitle();
+                echo '</a>';
+                if ($x < $placecount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';    
+        }   
+    
+// motif(s)
+    
+   if (!empty($motifs))
+        {
+        echo '<div class="text-metadata-row">';
+        echo '<span class="text-metadata-label">Motif(s):</span> ';
+        
+        $motifcount = count($motifs);
+       
+        $x = 0;
+       
+        foreach ($motifs as $motif)
+            {
+            $motif_item = $motif->valueResource();
+
+            if ($motif_item)
+                {
+                $x++;
+                echo '<a href="' . $motif_item->url() . '">';
+                echo $motif_item->displayTitle();
+                echo '</a>';
+                if ($x < $motifcount)
+                    {
+                    echo "; ";
+                    }
+                }
+            }
+        echo '</div>';    
+        }       
+    
+    echo '</div>'; // text-indexing-metadata
+    echo '</div>'; // text-metadata-grid
+    
+// now close out the divs    
+
+    if ($primaryimage)
+        {
+        echo '</div>'; // text-metadata-column
+        echo '</div>'; // text-header-grid
+        }
+    else
+        {
+        echo '</div>'; // text-header-no-image
+        }
+    
+// the text itself    
+    
+    if ($text_fulltext != '')
+        {
+        echo '<div class="text-content">';
+        echo $text_fulltext;
+        echo '</div>';
+        }
+
+    echo '</div>'; // blocks
+    }
+
+/////////////////// end texts
+
+/////////////////// begin: handle themes - characters, places, creatures, and motifs
+// we separated themes into their atomic types for import into Omeka, but for display purposes the metadata follows the same structure and so all themes can be displayed in the same way
+
+elseif ($this_setid == '131185' || $this_setid == '130155' || $this_setid == '126439' || $this_setid == '125643')
+    {
+    
+// this is the Omeka ID for the theme    
+    
+    $this_itemid = $item->id();    
+
+// get the theme info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $theme = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $theme_info = json_decode(json_encode($theme), true);
+        }
+    catch (\Exception $e)
+        {
+        $theme_info = [];
+        }    
+    
+// again, grab fields necessary for displaying theme items; use array for anything that can have multiple values    
+    
+    $theme_altnames = $item->value('dcterms:alternative', array('all' => true));   
+    $theme_essayauthorid = $item->value('rcl:creator');
+    $theme_description = $item->value('dcterms:description');    
+    $theme_footnotes = $item->value('rcl:footnotes');
+    $theme_bibliography = $item->value('rcl:bibliography');
+    $theme_images = $item->value('rcl:image', array('all' => true));   
+    
+    if (count($theme_altnames) > '0')
+        {
+        $g = 0;
+
+        foreach ($theme_altnames as $altname)
+            {
+
+            if ($g < count($theme_altnames))
+                {
+                if ($g == '0')
+                    {
+                    $this_altnames = $altname;
+                    }
+                else
+                    {
+                    $this_altnames .=  "; " . $altname;
+                    }
+                }
+            else
+                {
+                $this_altnames .= $altname;
+                }
+            $g++;
+            }
+        }       
+
+// Build the alternate-name display string.
+
+    $this_altnames = '';
+
+    if (!empty($theme_altnames))
+        {
+        $theme_altname_strings = [];
+
+        foreach ($theme_altnames as $altname)
+            {
+            $theme_altname_strings[] = (string) $altname;
+            }
+
+        $this_altnames = implode('; ', $theme_altname_strings);
+        }
+
+// Default title output.
+
+    $this_itemtitle = $item->value('dcterms:title');
+
+    echo '<div class="blocks">';
+
+    echo '<h1>';
+    echo $this_itemtitle;
+    echo '</h1>';
+
+    if ($this_altnames != '')
+        {
+        echo '<div class="theme-metadata-row theme-alt-names">';
+        echo '<span class="theme-metadata-label">Name Variant(s):</span> ';
+        echo $this_altnames;
+        echo '</div>';
+        }
+
+// Begin theme content wrapper.
+
+    echo '<div class="theme-content">';
+
+// Display the primary image when available.
+
+    $primaryimage = $item->primaryMedia();
+
+    if ($primaryimage)
+        {
+        echo '<div class="theme-primary-image">';
+        echo $this->media()->render(
+            $primaryimage,
+            ["linkDisplayType" => "thumbnail"]
+            );
+        echo '</div>';
+        }
+    
+// however, in (possibly all) situations, the image for themes of type creature and motif will NOT be directly attached as media to the theme item; rather, it will be in the rcl:image field.  so we need to grab that field, and look for the media file
+    
+    else
+        {
+        if (!empty($theme_images))
+            {
+            foreach ($theme_images as $theme_image_value)
+                {
+// Get the Image item referenced by rcl:image.
+
+                $theme_image_item = $theme_image_value->valueResource();
+
+                if (!$theme_image_item)
+                    {
+                    continue;
+                    }
+
+// Get the primary media attached to that Image item.
+
+                $theme_primaryimage = $theme_image_item->primaryMedia();
+
+                if (!$theme_primaryimage)
+                    {
+                    continue;
+                    }
+
+                echo '<div class="theme-primary-image">';
+
+                echo $this->media()->render(
+                    $theme_primaryimage,
+                    ["linkDisplayType" => "thumbnail"]
+                    );
+
+                echo '</div>';
+                }
+            }
+        }
+
+// Description.
+
+    if ($theme_description != '')
+        {
+// change internal links over to my test theme for better testing experience; obviously not needed if we move forward with this display mechanism
+        
+        $theme_description = str_replace(
+            '/s/camelot/',
+            '/s/jss-tests/',
+            (string) $theme_description
+            );  
+        
+        echo '<div class="theme-metadata-row">';
+        echo '<span class="theme-metadata-label metadata-section-label">Description/Essay:</span>';
+        echo '<div class="theme-metadata-value">';
+        echo $theme_description;
+        echo '</div>';
+        echo '</div>';
+        }
+
+// Essay attribution.
+
+    if ($theme_essayauthorid)
+        {
+        $theme_essayauthoritem = $theme_essayauthorid->valueResource();
+
+        if ($theme_essayauthoritem)
+            {
+            echo '<div class="essay-attribution">';
+            echo 'Essay by <a href="' . $theme_essayauthoritem->url() . '">';
+            echo $theme_essayauthoritem->displayTitle();
+            echo '</a>';
+            echo '</div>';
+            }
+        }
+
+// footnotes
+
+    if ($theme_footnotes != '')
+        {
+        echo '<div class="theme-metadata-row">';
+        echo '<span class="theme-metadata-label metadata-section-label">Footnotes:</span>';
+        echo '<div class="theme-metadata-value">';
+        echo $theme_footnotes;
+        echo '</div>';
+        echo '</div>';
+        }
+
+// bibliography
+
+    if ($theme_bibliography != '')
+        {
+        echo '<div class="theme-metadata-row">';
+        echo '<span class="theme-metadata-label metadata-section-label">Bibliography:</span>';
+        echo '<div class="theme-metadata-value">';
+        echo $theme_bibliography;
+        echo '</div>';
+        echo '</div>';
+        }
+
+// Look up texts related to this theme
+    
+    $theme_items = '';
+    $theme_texts = '';
+    $theme_pubs = '';
+    
+// character reverse lookup, once again using the handy @reverse array to get themes, texts, and publications that are 'related' to this theme
+    
+     if (isset($theme_info['@reverse']['rcl:character']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:character'];
+        }
+    elseif (isset($theme_info['@reverse']['rcl:motif']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:motif'];
+        }
+    elseif (isset($theme_info['@reverse']['rcl:creature']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:creature'];
+        }
+    elseif (isset($theme_info['@reverse']['rcl:place']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:place'];
+        }
+    
+    $count_themeitems = '0';
+    $count_themetexts = '0';
+    $count_themepubs = '0';
+
+    $i = 0;
+    $theme_item_ids = [];
+
+    if (isset($theme_items) && is_array($theme_items) && count($theme_items) > 0)
+        {
+        foreach ($theme_items as $theme_item)
+            {
+            $theme_item_ids[$i] = preg_replace('/.*\//', '', (string) $theme_item["@id"]);
+            $i++; 
+            }    
+
+        $text_item_set_id = 125485;
+        $publication_item_set_id = 131186;
+
+        $text_items = [];
+        $publication_items = [];
+
+// Texts currently use rcl:sortTitle;
+// Publications currently use rcl:sortingTitle.        
+        
+        foreach ($theme_item_ids as $theme_item_id)
+            {
+            $this_themeitem = $this->api()->read('items', $theme_item_id)->getContent();
+
+            foreach ($this_themeitem ->itemSets() as $this_themeitemset)
+                {
+                
+               if ($this_themeitemset->id() == $text_item_set_id)
+                    {
+                    $this_textauthors = [];
+
+                    $this_textauthorvalues = $this_themeitem->value(
+                        'rcl:author',
+                        array('all' => true)
+                        );
+
+                if (!empty($this_textauthorvalues))
+                    {
+                    foreach ($this_textauthorvalues as $this_textauthorvalue)
+                        {
+                        $this_textauthoritem = $this_textauthorvalue->valueResource();
+
+                        if ($this_textauthoritem)
+                            {
+                            $this_textauthors[] = $this_textauthoritem->displayTitle();
+                            }
+                        }
+                    }
+
+// First look for a date directly on the Text.
+
+                $this_textdate = trim(
+                    (string) $this_themeitem->value('dcterms:date')
+                    );
+
+// If the Text has no date, use the date of its parent Publication.
+
+                if ($this_textdate == '')
+                    {
+                    $this_parentpublicationvalue = $this_themeitem->value(
+                        'rcl:publication'
+                            );
+
+                    if ($this_parentpublicationvalue)
+                        {
+                        $this_parentpublicationitem =
+                            $this_parentpublicationvalue->valueResource();
+
+                        if ($this_parentpublicationitem)
+                            {
+                            $this_textdate = trim(
+                                (string) $this_parentpublicationitem->value(
+                                'dcterms:date'
+                                )
+                                );
+                            }
+                        }
+                    }
+
+// Create a human-readable display date using PHP date masks
+
+                $this_textdisplaydate = '';
+
+                if (strlen($this_textdate) == 7)
+                    {
+                    $this_textdisplaydate = date_create($this_textdate);
+                    $this_textdisplaydate = date_format(
+                        $this_textdisplaydate,
+                        'F, Y'
+                        );
+                    }
+                elseif (strlen($this_textdate) == 10)
+                    {
+                    $this_textdisplaydate = date_create($this_textdate);
+                    $this_textdisplaydate = date_format(
+                        $this_textdisplaydate,
+                        'F j, Y'
+                        );
+                    }
+                else
+                    {
+                    $this_textdisplaydate = $this_textdate;
+                    }
+
+
+                $text_items[] = [
+                    'title' => $this_themeitem->displayTitle(),
+                    'sort_title' => (string) $this_themeitem->value(
+                        'rcl:sortTitle'
+                        ),
+                    'authors' => $this_textauthors,
+                     'date' => $this_textdisplaydate,
+                    'item' => $this_themeitem,
+                    ];
+                }
+            }
+        }      
+        
+// sort and display the texts and publications that are connected with this theme        
+        usort($text_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });
+
+        usort($publication_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });        
+            
+        if (!empty($text_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Texts:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            
+// display the texts with links to their item records
+            
+            foreach ($text_items as $text_item)
+                {
+                echo '<a href="' . $text_item['item']->url() . '">';
+                echo $text_item['title'];
+                echo '</a>';
+
+                $this_textdetails = [];
+
+                if (!empty($text_item['authors']))
+                    {
+                    $this_textdetails[] = implode(
+                        '; ',
+                        $text_item['authors']
+                        );
+                    }
+
+                if (!empty($text_item['date']))
+                    {
+                    $this_textdetails[] = $text_item['date'];
+                    }
+
+                if (!empty($this_textdetails))
+                    {
+                    echo ' (' . implode('; ', $this_textdetails) . ')';
+                    }
+
+                echo '<br />';
+                }
+  
+            echo '</div>';
+            echo '</div>';
+            }
+    
+// now display the publications with links to their item records        
+        
+        if (!empty($publication_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Publications:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            foreach ($publication_items as $publication_item)
+                {
+                echo '<a href="' . $publication_item['item']->url() . '">' . $publication_item['title'] . '</a><br />';
+                }
+            echo '</div>';
+            echo '</div>';
+            }    
+    
+        echo '</div>'; // theme-content
+        echo '</div>'; // blocks
+        }
+    }
+
+///////////////////// end: themes
+
+///////////////////// begin: handle genres
+// genres item set it = 125486
+// copped a lot of the display logic from my work on themes, so i should go back and change some of the variable names for clarity
+
+elseif ($this_setid == '125486')
+    {
+    
+// this is the Omeka ID for the genre   
+    
+    $this_itemid = $item->id();    
+
+// get the genre info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $theme = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $theme_info = json_decode(json_encode($theme), true);
+        }
+    catch (\Exception $e)
+        {
+        $theme_info = [];
+        }        
+    
+// Default title output.
+
+    $this_itemtitle = $item->value('dcterms:title');
+
+    echo '<div class="blocks">';
+
+    echo '<h1>';
+    echo $this_itemtitle;
+    echo '</h1>';    
+    
+// Look up texts related to this genre
+    
+    $theme_items = '';
+    $theme_texts = '';
+    $theme_pubs = '';
+    
+    echo '<div class="theme-content">';    
+    
+// text, theme, and publication info lookup via the @reverse array
+    
+    if (isset($theme_info['@reverse']['rcl:genreCategory']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:genreCategory'];
+        }
+       
+    $count_themeitems = '0';
+    $count_themetexts = '0';
+    $count_themepubs = '0';
+
+    $i = 0;
+    $theme_item_ids = [];
+
+    if (isset($theme_items) && is_array($theme_items) && count($theme_items) > 0)
+        {
+        foreach ($theme_items as $theme_item)
+            {
+            $theme_item_ids[$i] = preg_replace('/.*\//', '', (string) $theme_item["@id"]);
+            $i++; 
+            }    
+
+        $text_item_set_id = 125485;
+        $publication_item_set_id = 131186;
+
+        $text_items = [];
+        $publication_items = [];
+
+// Texts currently use rcl:sortTitle;
+// Publications currently use rcl:sortingTitle.        
+        
+        foreach ($theme_item_ids as $theme_item_id)
+            {
+            $this_themeitem = $this->api()->read('items', $theme_item_id)->getContent();
+
+            foreach ($this_themeitem ->itemSets() as $this_themeitemset)
+                {
+                if ($this_themeitemset->id() == $text_item_set_id)
+                    {
+// Get the Text author or authors.
+
+                    $this_textauthors = [];
+
+                    $this_textauthorvalues = $this_themeitem->value(
+                        'rcl:author',
+                        array('all' => true)
+                        );
+
+                    if (!empty($this_textauthorvalues))
+                        {
+                        foreach ($this_textauthorvalues as $this_textauthorvalue)
+                            {
+                            $this_textauthoritem = $this_textauthorvalue->valueResource();
+
+                            if ($this_textauthoritem)
+                                {
+                                $this_textauthors[] = $this_textauthoritem->displayTitle();
+                                }
+                            }
+                        }
+
+// First look for a date directly on the Text.
+
+                    $this_textdate = trim(
+                        (string) $this_themeitem->value('dcterms:date')
+                        );
+
+// If the Text has no date, use the date of its parent Publication.
+
+                    if ($this_textdate == '')
+                        {
+                        $this_parentpublicationvalue = $this_themeitem->value(
+                            'rcl:publication'
+                            );
+
+                        if ($this_parentpublicationvalue)
+                            {
+                            $this_parentpublicationitem =
+                            $this_parentpublicationvalue->valueResource();
+
+                            if ($this_parentpublicationitem)
+                                {
+                                $this_textdate = trim(
+                                    (string) $this_parentpublicationitem->value(
+                                    'dcterms:date'
+                                    )
+                                    );
+                                }
+                            }
+                        }
+
+// Create a human-readable display date using PHP date masks
+
+                    $this_textdisplaydate = '';
+
+                    if (strlen($this_textdate) == 7)
+                        {
+                        $this_textdisplaydate = date_create($this_textdate);
+
+                        $this_textdisplaydate = date_format(
+                            $this_textdisplaydate,
+                            'F, Y'
+                            );
+                        }
+                    elseif (strlen($this_textdate) == 10)
+                        {
+                        $this_textdisplaydate = date_create($this_textdate);
+
+                        $this_textdisplaydate = date_format(
+                            $this_textdisplaydate,
+                            'F j, Y'
+                            );
+                        }
+                    else
+                        {
+                        $this_textdisplaydate = $this_textdate;
+                        }
+
+// Add the complete Text information to the array.
+
+                    $text_items[] = [
+                        'title' => $this_themeitem->displayTitle(),
+                        'sort_title' => (string) $this_themeitem->value(
+                            'rcl:sortTitle'
+                            ),
+                        'authors' => $this_textauthors,
+                        'date' => $this_textdisplaydate,
+                        'item' => $this_themeitem,
+                        ];
+                    }
+
+                if ($this_themeitemset->id() == $publication_item_set_id)
+                    {
+// Get the Publication author or authors.
+
+                    $this_publicationauthors = [];
+
+                    $this_publicationauthorvalues = $this_themeitem->value(
+                        'rcl:author',
+                        array('all' => true)
+                        );
+
+                    if (!empty($this_publicationauthorvalues))
+                        {
+                        foreach ($this_publicationauthorvalues as $this_publicationauthorvalue)
+                            {
+                            $this_publicationauthoritem =
+                            $this_publicationauthorvalue->valueResource();
+
+                            if ($this_publicationauthoritem)
+                                {
+                                $this_publicationauthors[] =
+                                $this_publicationauthoritem->displayTitle();
+                                }
+                            }
+                        }
+
+// Get the Publication date.
+
+                    $this_publicationdate = trim(
+                        (string) $this_themeitem->value('dcterms:date')
+                        );
+
+// Create a human-readable display date, again via PHP date masks
+
+                    $this_publicationdisplaydate = '';
+
+                    if (strlen($this_publicationdate) == 7)
+                        {
+                        $this_publicationdisplaydate = date_create($this_publicationdate);
+
+                        $this_publicationdisplaydate = date_format(
+                            $this_publicationdisplaydate,
+                            'F, Y'
+                            );
+                        }
+                    elseif (strlen($this_publicationdate) == 10)
+                        {
+                        $this_publicationdisplaydate = date_create($this_publicationdate);
+
+                        $this_publicationdisplaydate = date_format(
+                            $this_publicationdisplaydate,
+                            'F j, Y'
+                            );
+                        }
+                    else
+                        {
+                        $this_publicationdisplaydate = $this_publicationdate;
+                        }
+
+// Add the complete Publication information to the array.
+
+                    $publication_items[] = [
+                        'title' => $this_themeitem->displayTitle(),
+                        'sort_title' => (string) $this_themeitem->value(
+                            'rcl:sortingTitle'
+                            ),
+                        'authors' => $this_publicationauthors,
+                        'date' => $this_publicationdisplaydate,
+                        'item' => $this_themeitem,
+                        ];
+                    }
+                }
+            }   // end loop to get texts and publications related to this genre         
+
+    // now sort the texts and publications    
+        
+        usort($text_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });
+
+        usort($publication_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });        
+      
+        if (!empty($text_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Texts:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            foreach ($text_items as $text_item)
+                {
+                echo '<a href="' . $text_item['item']->url() . '">';
+                echo $text_item['title'];
+                echo '</a>';
+
+// Build the parenthetical author/date details.
+
+                $this_textdetails = [];
+
+                if (!empty($text_item['authors']))
+                    {
+                    $this_textdetails[] = implode(
+                        '; ',
+                        $text_item['authors']
+                        );
+                    }
+
+// Use the defensive test so a missing or empty date does not generate a warning.
+
+                if (!empty($text_item['date']))
+                    {
+                    $this_textdetails[] = $text_item['date'];
+                    }
+
+// display text details                
+                if (!empty($this_textdetails))
+                    {
+                    echo ' (' . implode('; ', $this_textdetails) . ')';
+                    }
+
+                echo '<br />';
+                }
+            echo '</div>';
+            echo '</div>';
+            }  // end handling of related text display
+    
+        if (!empty($publication_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Publications:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            foreach ($publication_items as $publication_item)
+                {
+                        echo '<a href="' . $publication_item['item']->url() . '">';
+                echo $publication_item['title'];
+                echo '</a>';
+
+// Build the parenthetical author/date details.
+
+                $this_publicationdetails = [];
+
+                if (!empty($publication_item['authors']))
+                    {
+                    $this_publicationdetails[] = implode(
+                        '; ',
+                        $publication_item['authors']
+                        );
+                    }
+
+// Defensive test for a missing or empty date.
+
+                if (!empty($publication_item['date']))
+                    {
+                    $this_publicationdetails[] = $publication_item['date'];
+                    }
+
+                if (!empty($this_publicationdetails))
+                    {
+                    echo ' (' . implode('; ', $this_publicationdetails) . ')';
+                    }
+
+                echo '<br />';
+                }
+            echo '</div>';
+            echo '</div>';
+            } // end display of publication info
+    
+        echo '</div>'; // theme-content
+        echo '</div>'; // blocks
+        }
+    }
+///////////////////// end display of genre info
+
+// note: here is where i have plans to add image display logic, if we go with this method of item display
+
+// note: there can also be a catch-all chunk of this conditional logic, that displays anything not part of the various item sets in a default manner, or in a custom simple manner
+
+?>
+
+<?php $this->trigger('view.show.after'); ?>

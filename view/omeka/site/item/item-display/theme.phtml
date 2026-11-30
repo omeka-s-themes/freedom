@@ -1,0 +1,425 @@
+<?php
+// Theme item display: characters, creatures, motifs, and places.
+// Extracted from the known-working show.phtml without refactoring logic.
+    
+// this is the Omeka ID for the theme    
+    
+    $this_itemid = $item->id();    
+
+// get the theme info directly from Omeka, without making an HTTP request back to this same server
+
+    try
+        {
+        $theme = $this->api()->read('items', $this_itemid)->getContent();
+      
+        $theme_info = json_decode(json_encode($theme), true);
+        }
+    catch (\Exception $e)
+        {
+        $theme_info = [];
+        }    
+    
+// again, grab fields necessary for displaying theme items; use array for anything that can have multiple values    
+    
+    $theme_altnames = $item->value('dcterms:alternative', array('all' => true));   
+    $theme_essayauthorid = $item->value('rcl:creator');
+    $theme_description = $item->value('dcterms:description');    
+    $theme_footnotes = $item->value('rcl:footnotes');
+    $theme_bibliography = $item->value('rcl:bibliography');
+    $theme_images = $item->value('rcl:image', array('all' => true));   
+    
+    if (count($theme_altnames) > '0')
+        {
+        $g = 0;
+
+        foreach ($theme_altnames as $altname)
+            {
+
+            if ($g < count($theme_altnames))
+                {
+                if ($g == '0')
+                    {
+                    $this_altnames = $altname;
+                    }
+                else
+                    {
+                    $this_altnames .=  "; " . $altname;
+                    }
+                }
+            else
+                {
+                $this_altnames .= $altname;
+                }
+            $g++;
+            }
+        }       
+
+// Build the alternate-name display string.
+
+    $this_altnames = '';
+
+    if (!empty($theme_altnames))
+        {
+        $theme_altname_strings = [];
+
+        foreach ($theme_altnames as $altname)
+            {
+            $theme_altname_strings[] = (string) $altname;
+            }
+
+        $this_altnames = implode('; ', $theme_altname_strings);
+        }
+
+// Default title output.
+
+    $this_itemtitle = $item->value('dcterms:title');
+
+    echo '<div class="blocks">';
+
+    echo '<h1>';
+    echo $this_itemtitle;
+    echo '</h1>';
+
+    if ($this_altnames != '')
+        {
+        echo '<div class="theme-metadata-row theme-alt-names">';
+        echo '<span class="theme-metadata-label">Name Variant(s):</span> ';
+        echo $this_altnames;
+        echo '</div>';
+        }
+
+// Begin theme content wrapper.
+
+    echo '<div class="theme-content">';
+
+// Display the primary image when available.
+
+    $primaryimage = $item->primaryMedia();
+
+    if ($primaryimage)
+        {
+        echo '<div class="theme-primary-image">';
+        echo $this->media()->render(
+            $primaryimage,
+            ["linkDisplayType" => "thumbnail"]
+            );
+        echo '</div>';
+        }
+    
+// however, in (possibly all) situations, the image for themes of type creature and motif will NOT be directly attached as media to the theme item; rather, it will be in the rcl:image field.  so we need to grab that field, and look for the media file
+    
+    else
+        {
+        if (!empty($theme_images))
+            {
+            foreach ($theme_images as $theme_image_value)
+                {
+// Get the Image item referenced by rcl:image.
+
+                $theme_image_item = $theme_image_value->valueResource();
+
+                if (!$theme_image_item)
+                    {
+                    continue;
+                    }
+
+// Get the primary media attached to that Image item.
+
+                $theme_primaryimage = $theme_image_item->primaryMedia();
+
+                if (!$theme_primaryimage)
+                    {
+                    continue;
+                    }
+
+                echo '<div class="theme-primary-image">';
+
+                echo $this->media()->render(
+                    $theme_primaryimage,
+                    ["linkDisplayType" => "thumbnail"]
+                    );
+
+                echo '</div>';
+                }
+            }
+        }
+
+// Description.
+
+    if ($theme_description != '')
+        {
+// change internal links over to my test theme for better testing experience; obviously not needed if we move forward with this display mechanism
+ 
+// 20261111: update this code and other spots like it wherein the URL gets rewritten so that whatever the site is (camelot-project, robinhood-project, etc.)    just gets preserved rather than needing code
+        
+        $theme_description = str_replace(
+            '/s/camelot/',
+            '/s/camelot-project/',
+            (string) $theme_description
+            );  
+        
+        echo '<div class="theme-metadata-row">';
+        echo '<span class="theme-metadata-label metadata-section-label">Description/Essay:</span>';
+        echo '<div class="theme-metadata-value">';
+        echo $theme_description;
+        echo '</div>';
+        echo '</div>';
+        }
+
+// Essay attribution.
+
+    if ($theme_essayauthorid)
+        {
+        $theme_essayauthoritem = $theme_essayauthorid->valueResource();
+
+        if ($theme_essayauthoritem)
+            {
+            echo '<div class="essay-attribution">';
+            echo 'Essay by <a href="' . $theme_essayauthoritem->url() . '">';
+            echo $theme_essayauthoritem->displayTitle();
+            echo '</a>';
+            echo '</div>';
+            }
+        }
+
+// footnotes
+
+    if ($theme_footnotes != '')
+        {
+        echo '<div class="theme-metadata-row">';
+        echo '<span class="theme-metadata-label metadata-section-label">Footnotes:</span>';
+        echo '<div class="theme-metadata-value">';
+        echo $theme_footnotes;
+        echo '</div>';
+        echo '</div>';
+        }
+
+// bibliography
+
+    if ($theme_bibliography != '')
+        {
+        echo '<div class="theme-metadata-row">';
+        echo '<span class="theme-metadata-label metadata-section-label">Bibliography:</span>';
+        echo '<div class="theme-metadata-value">';
+        echo $theme_bibliography;
+        echo '</div>';
+        echo '</div>';
+        }
+
+// Look up texts related to this theme
+    
+    $theme_items = '';
+    $theme_texts = '';
+    $theme_pubs = '';
+    
+// character reverse lookup, once again using the handy @reverse array to get themes, texts, and publications that are 'related' to this theme
+    
+     if (isset($theme_info['@reverse']['rcl:character']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:character'];
+        }
+    elseif (isset($theme_info['@reverse']['rcl:motif']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:motif'];
+        }
+    elseif (isset($theme_info['@reverse']['rcl:creature']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:creature'];
+        }
+    elseif (isset($theme_info['@reverse']['rcl:place']))
+        {
+        $theme_items = $theme_info['@reverse']['rcl:place'];
+        }
+    
+    $count_themeitems = '0';
+    $count_themetexts = '0';
+    $count_themepubs = '0';
+
+    $i = 0;
+    $theme_item_ids = [];
+
+    if (isset($theme_items) && is_array($theme_items) && count($theme_items) > 0)
+        {
+        foreach ($theme_items as $theme_item)
+            {
+            $theme_item_ids[$i] = preg_replace('/.*\//', '', (string) $theme_item["@id"]);
+            $i++; 
+            }    
+
+        $text_item_set_id = 125485;
+        $publication_item_set_id = 131186;
+
+        $text_items = [];
+        $publication_items = [];
+
+// Texts currently use rcl:sortTitle;
+// Publications currently use rcl:sortingTitle.        
+        
+        foreach ($theme_item_ids as $theme_item_id)
+            {
+            $this_themeitem = $this->api()->read('items', $theme_item_id)->getContent();
+
+            foreach ($this_themeitem ->itemSets() as $this_themeitemset)
+                {
+                
+               if ($this_themeitemset->id() == $text_item_set_id)
+                    {
+                    $this_textauthors = [];
+
+                    $this_textauthorvalues = $this_themeitem->value(
+                        'rcl:author',
+                        array('all' => true)
+                        );
+
+                if (!empty($this_textauthorvalues))
+                    {
+                    foreach ($this_textauthorvalues as $this_textauthorvalue)
+                        {
+                        $this_textauthoritem = $this_textauthorvalue->valueResource();
+
+                        if ($this_textauthoritem)
+                            {
+                            $this_textauthors[] = $this_textauthoritem->displayTitle();
+                            }
+                        }
+                    }
+
+// First look for a date directly on the Text.
+
+                $this_textdate = trim(
+                    (string) $this_themeitem->value('dcterms:date')
+                    );
+
+// If the Text has no date, use the date of its parent Publication.
+
+                if ($this_textdate == '')
+                    {
+                    $this_parentpublicationvalue = $this_themeitem->value(
+                        'rcl:publication'
+                            );
+
+                    if ($this_parentpublicationvalue)
+                        {
+                        $this_parentpublicationitem =
+                            $this_parentpublicationvalue->valueResource();
+
+                        if ($this_parentpublicationitem)
+                            {
+                            $this_textdate = trim(
+                                (string) $this_parentpublicationitem->value(
+                                'dcterms:date'
+                                )
+                                );
+                            }
+                        }
+                    }
+
+// Create a human-readable display date using PHP date masks
+
+                $this_textdisplaydate = '';
+
+                if (strlen($this_textdate) == 7)
+                    {
+                    $this_textdisplaydate = date_create($this_textdate);
+                    $this_textdisplaydate = date_format(
+                        $this_textdisplaydate,
+                        'F, Y'
+                        );
+                    }
+                elseif (strlen($this_textdate) == 10)
+                    {
+                    $this_textdisplaydate = date_create($this_textdate);
+                    $this_textdisplaydate = date_format(
+                        $this_textdisplaydate,
+                        'F j, Y'
+                        );
+                    }
+                else
+                    {
+                    $this_textdisplaydate = $this_textdate;
+                    }
+
+
+                $text_items[] = [
+                    'title' => $this_themeitem->displayTitle(),
+                    'sort_title' => (string) $this_themeitem->value(
+                        'rcl:sortTitle'
+                        ),
+                    'authors' => $this_textauthors,
+                     'date' => $this_textdisplaydate,
+                    'item' => $this_themeitem,
+                    ];
+                }
+            }
+        }      
+        
+// sort and display the texts and publications that are connected with this theme        
+        usort($text_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });
+
+        usort($publication_items, function ($a, $b) {
+            return strnatcasecmp($a['sort_title'], $b['sort_title']);
+            });        
+            
+        if (!empty($text_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Texts:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            
+// display the texts with links to their item records
+            
+            foreach ($text_items as $text_item)
+                {
+                echo '<a href="' . $text_item['item']->url() . '">';
+                echo $text_item['title'];
+                echo '</a>';
+
+                $this_textdetails = [];
+
+                if (!empty($text_item['authors']))
+                    {
+                    $this_textdetails[] = implode(
+                        '; ',
+                        $text_item['authors']
+                        );
+                    }
+
+                if (!empty($text_item['date']))
+                    {
+                    $this_textdetails[] = $text_item['date'];
+                    }
+
+                if (!empty($this_textdetails))
+                    {
+                    echo ' (' . implode('; ', $this_textdetails) . ')';
+                    }
+
+                echo '<br />';
+                }
+  
+            echo '</div>';
+            echo '</div>';
+            }
+    
+// now display the publications with links to their item records        
+        
+        if (!empty($publication_items))
+            {
+            echo '<div class="theme-metadata-row">';
+            echo '<span class="theme-metadata-label metadata-section-label">Related Publications:</span>';
+            echo '<div class="theme-metadata-value">';
+    
+            foreach ($publication_items as $publication_item)
+                {
+                echo '<a href="' . $publication_item['item']->url() . '">' . $publication_item['title'] . '</a><br />';
+                }
+            echo '</div>';
+            echo '</div>';
+            }    
+    
+        echo '</div>'; // theme-content
+        echo '</div>'; // blocks
+        }
