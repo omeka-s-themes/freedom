@@ -64,7 +64,7 @@ if (is_array($decoration) && in_array('media', $decoration)) {
                 <!-- Thumbnail -->
                 <?php if ($thumbnail && $showThumbnail) : ?>
                     <div class="resource__thumbnail <?php echo $decorationClass; ?>">
-                        <?php echo $resource->linkRaw($thumbnail); ?>
+                        <?php echo $resource->linkRaw($thumbnail, null, $showHeading ? ['tabindex' => '-1', 'aria-hidden' => 'true'] : []); ?>
                     </div>
                 <?php endif; ?>
 

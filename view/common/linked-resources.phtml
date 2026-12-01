@@ -112,7 +112,7 @@ $headingTerm = $this->siteSetting('browse_heading_property_term');
                     <!-- Thumbnail -->
                     <?php if ($thumbnail) : ?>
                         <div class="resource__thumbnail">
-                            <?php echo $resource->linkRaw($thumbnail); ?>
+                            <?php echo $resource->linkRaw($thumbnail, null, ['tabindex' => '-1', 'aria-hidden' => 'true']); ?>
                         </div>
                     <?php endif; ?>
                 </div>
