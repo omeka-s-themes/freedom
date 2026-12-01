@@ -131,12 +131,13 @@
                     margin-right: 5px;
                 }
 
-                button {
+                .submenu-btn {
                     align-self: center;
                     background-color: transparent;
                     border: none;
                     line-height: 1;
-                    padding: 3px;
+                    margin: 0 -5.25px;
+                    padding: 4px 8.25px;
 
                     &::after {
                         @include font-awesome;
