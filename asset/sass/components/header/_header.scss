@@ -22,6 +22,9 @@
     }
 
     &__advanced-search {
+        display: flex;
+        align-items: center;
+        min-height: 24px;
         font-size: 0.6875rem;
         padding-right: 10px;
         text-transform: uppercase;
