@@ -5,17 +5,9 @@ $decoration = $this->themeSetting('image_decoration');
 
 <div class="assets">
     <?php foreach ($attachments as $attachment): ?>
-        <?php
-        $asset = $attachment['asset'];
-        $altText = $asset->altText() ?: $attachment['caption'] ?: '';
-
-        if (!$altText) {
-            $altText = pathinfo($asset->name(), PATHINFO_FILENAME);
-            $altText = ucwords(str_replace(['-', '_'], ' ', $altText));
-        }
-        ?>
+        <?php $asset = $attachment['asset']; ?>
         <div class="asset <?php echo is_array($decoration) && in_array('asset', $decoration) ? 'decoration' : ''; ?>">
-            <?php $assetImage = ($asset) ? $this->thumbnail($asset, 'large', ['alt' => $altText]) : ''; ?>
+            <?php $assetImage = ($asset) ? $this->thumbnail($asset, 'large') : ''; ?>
             <?php $page = (array_key_exists('page', $attachment)) ? $attachment['page'] : null; ?>
             <?php if ($page): ?>
                 <a href="<?php echo $escHtml($page->siteUrl()); ?>">

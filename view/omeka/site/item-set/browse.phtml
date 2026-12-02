@@ -60,8 +60,7 @@ if (is_array($decoration) && in_array('media', $decoration)) {
     <?php
     foreach ($itemSets as $itemSet):
         $body = $bodyTerm ? $itemSet->value($bodyTerm, ['lang' => ($valueLang)]) : $itemSet->displayDescription(null, ($valueLang));
-        $altText = $itemSet->displayTitle() ?: '';
-        $thumbnail = $this->thumbnail($itemSet, 'large', ['alt' => $altText]);
+        $thumbnail = $this->thumbnail($itemSet, 'large');
         ?>
         <li class="item-set resource <?php echo ($isGrid) ? '' : 'media-object'; ?>">
             <!-- Thumbnail -->

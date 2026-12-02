@@ -97,9 +97,7 @@ $headingTerm = $this->siteSetting('browse_heading_property_term');
 
                 $resource = $value['val']->resource();
                 $heading = $headingTerm ? $resource->value($headingTerm, ['default' => $this->translate('[Untitled]'), 'lang' => $valueLang]) : $resource->displayTitle(null, ($valueLang));
-                $media = ($resource instanceof \Omeka\Api\Representation\ItemRepresentation) ? ($resource->media()[0] ?? null) : null;
-                $altText = $media ? ($media->altText() ?: $resource->displayTitle()) : $resource->displayTitle();
-                $thumbnail = $this->thumbnail($resource, 'square', ['alt' => $altText]);
+                $thumbnail = $this->thumbnail($resource, 'square');
                 ?>
 
                 <div class="linked-resource">

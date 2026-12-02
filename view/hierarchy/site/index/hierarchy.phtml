@@ -254,8 +254,7 @@ if (is_array($decoration) && in_array('media', $decoration)) {
                         <!-- Thumbnail -->
                         <?php if ($primaryMedia): ?>
                             <div class="resource__thumbnail <?php echo $decorationClass; ?>">
-                                <?php $altText = $primaryMedia->altText() ?: $primaryMedia->displayTitle() ?: ''; ?>
-                                <?php echo $item->linkRaw($this->thumbnail($primaryMedia, 'square', ['alt' => $altText]), null, ['tabindex' => '-1', 'aria-hidden' => 'true']); ?>
+                                <?php echo $item->linkRaw($this->thumbnail($primaryMedia, 'square'), null, ['tabindex' => '-1', 'aria-hidden' => 'true']); ?>
                             </div>
                         <?php endif; ?>
 
