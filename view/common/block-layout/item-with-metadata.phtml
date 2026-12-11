@@ -17,7 +17,7 @@ $decoration = $this->themeSetting('image_decoration');
             }
 
             // Get title and title lang.
-            $title = $item->displayTitle();
+            $title = $this->escapeHtml($item->displayTitle());
 
             if ($showLocale) {
                 $template = $item->resourceTemplate();
@@ -30,7 +30,7 @@ $decoration = $this->themeSetting('image_decoration');
                 $titleLang = (string) $titleObj->lang();
 
                 if ($titleLang) {
-                    $title .= '<span class="language">' . $titleLang . '</span>';
+                    $title .= '<span class="language">' . $this->escapeHtml($titleLang) . '</span>';
                 }
             }
         ?>

@@ -47,7 +47,7 @@ if (is_array($decoration) && in_array('media', $decoration)) {
                 $currentHierarchy = $grouping->getHierarchy();
                 // Show label if hierarchy_show_label checked in config
                 if ($this->siteSetting('hierarchy_show_label') && $currentHierarchy->getLabel()) {
-                    echo "<$hierarchyHeadingLevel>" . $currentHierarchy->getLabel() . "</$hierarchyHeadingLevel>";
+                    echo "<$hierarchyHeadingLevel>" . $escape($currentHierarchy->getLabel()) . "</$hierarchyHeadingLevel>";
                 }
                 echo '<ul class="hierarchy-list">';
 
@@ -104,7 +104,7 @@ if (is_array($decoration) && in_array('media', $decoration)) {
                         echo '<li>' . $this->hyperlink($groupingLabel, $this->url('site/hierarchy', ['site-slug' => $this->currentSite()->slug(), 'grouping-id' => $grouping->id()]));
                     }
                 } else if (!empty($groupingLabel)) {
-                    echo '<li>' . $groupingLabel;
+                    echo '<li>' . $escape($groupingLabel);
                 }
             }
 
@@ -125,7 +125,7 @@ if (is_array($decoration) && in_array('media', $decoration)) {
                         echo '<li><b>' . $groupingLink . '</b>' . $itemSetShow;
                     } else if ($itemSetCount == null || (strpos($groupingLabel, '(Private)') !== false)) {
                         // Don't link to hierarchies without items to display (private etc.)
-                        echo '<li>' . $groupingLabel;
+                        echo '<li>' . $escape($groupingLabel);
                     } else {
                         echo '<li>' . $groupingLink  . $itemSetShow;
                     }
